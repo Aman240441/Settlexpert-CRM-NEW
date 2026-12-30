@@ -6,11 +6,11 @@ const { authenticateToken, requireAdmin } = require('../middleware/auth');
 // GET /api/dashboard/stats
 router.get('/stats', authenticateToken, requireAdmin, (req, res) => {
   try {
-    // 1. Organization & CRM Totals
+    // 1. Organization & CRM Totals (active staff only)
     let totalManagers = 0, totalEmployees = 0, totalAdvocates = 0, totalLeads = 0, totalClients = 0, totalAgreements = 0;
-    try { totalManagers = db.prepare(`SELECT COUNT(*) as count FROM users WHERE role = 'manager'`).get()?.count || 0; } catch (e) {}
-    try { totalEmployees = db.prepare(`SELECT COUNT(*) as count FROM users WHERE role = 'employee'`).get()?.count || 0; } catch (e) {}
-    try { totalAdvocates = db.prepare(`SELECT COUNT(*) as count FROM advocates`).get()?.count || 0; } catch (e) {}
+    try { totalManagers = db.prepare(`SELECT COUNT(*) as count FROM users WHERE role = 'manager' AND status = 'active'`).get()?.count || 0; } catch (e) {}
+    try { totalEmployees = db.prepare(`SELECT COUNT(*) as count FROM users WHERE role = 'employee' AND status = 'active'`).get()?.count || 0; } catch (e) {}
+    try { totalAdvocates = db.prepare(`SELECT COUNT(*) as count FROM advocates WHERE status = 'active'`).get()?.count || 0; } catch (e) {}
     try { totalLeads = db.prepare(`SELECT COUNT(*) as count FROM leads`).get()?.count || 0; } catch (e) {}
     try { totalClients = db.prepare(`SELECT COUNT(*) as count FROM clients`).get()?.count || 0; } catch (e) {}
     try { totalAgreements = db.prepare(`SELECT COUNT(*) as count FROM agreements`).get()?.count || 0; } catch (e) {}
@@ -26,8 +26,57 @@ router.get('/stats', authenticateToken, requireAdmin, (req, res) => {
     // 3. Operations Highlights
     let pendingTasks = 0, pendingAgreements = 0, todayFollowups = 0;
     try { pendingTasks = db.prepare(`SELECT COUNT(*) as count FROM tasks WHERE status != 'completed'`).get()?.count || 0; } catch (e) {}
-    try { pendingAgreements = db.prepare(`SELECT COUNT(*) as count FROM agreements WHERE status = 'pending'`).get()?.count || 0; } catch (e) {}
-    try { todayFollowups = db.prepare(`SELECT COUNT(*) as count FROM tasks WHERE status != 'completed' AND (due_date <= date('now') OR due_date IS NULL)`).get()?.count || 0; } catch (e) {}
+    try { pendingAgreements = db.prepare(`SELECT COUNT(*) as count FROM agreements WHERE status IN ('draft', 'sent')`).get()?.count || 0; } catch (e) {}
+    try { todayFollowups = db.prepare(`SELECT COUNT(*) as count FROM tasks WHERE status != 'completed' AND (due_date <= date('now', '+5 hours', '+30 minutes') OR due_date IS NULL)`).get()?.count || 0; } catch (e) {}
+
+    // 3b. Pipeline Strip (real DB counts)
+    let pipeline = {
+      newLeads: 0, followUps: 0, agreementSent: 0, feesPending: 0, activeClients: 0, gracePeriod: 0,
+      onboardingPending: 0, intimationDndPending: 0,
+      complaintsOpen: 0, noticesPendingReply: 0, deadlinesThisWeek: 0, paymentsOverdue: 0,
+    };
+    try { pipeline.newLeads = db.prepare(`SELECT COUNT(*) as count FROM leads WHERE status IN ('new', 'unassigned')`).get()?.count || 0; } catch (e) {}
+    try { pipeline.followUps = db.prepare(`SELECT COUNT(*) as count FROM leads WHERE status IN ('contacted', 'interested', 'in_progress', 'connected', 'follow_up')`).get()?.count || 0; } catch (e) {}
+    try { pipeline.agreementSent = db.prepare(`SELECT COUNT(*) as count FROM agreements WHERE status = 'sent'`).get()?.count || 0; } catch (e) {}
+    try { pipeline.feesPending = db.prepare(`SELECT COUNT(*) as count FROM clients WHERE COALESCE(fees_status, 'Pending') != 'Paid' OR COALESCE(pending_amount, 0) > 0`).get()?.count || 0; } catch (e) {}
+    try { pipeline.activeClients = db.prepare(`SELECT COUNT(*) as count FROM clients WHERE status = 'active'`).get()?.count || 0; } catch (e) {}
+    try {
+      pipeline.onboardingPending = db.prepare(`
+        SELECT COUNT(*) as count FROM clients
+        WHERE status = 'active' AND (occupation IS NULL OR preferred_third_location IS NULL OR loan_reasons IS NULL)
+      `).get()?.count || 0;
+    } catch (e) {}
+    try {
+      pipeline.intimationDndPending = db.prepare(`
+        SELECT COUNT(DISTINCT client_id) as count FROM lenders
+        WHERE COALESCE(intimation_status, 'pending') = 'pending' OR COALESCE(dnd_status, 'pending') = 'pending'
+      `).get()?.count || 0;
+    } catch (e) {}
+    try {
+      pipeline.paymentsOverdue = db.prepare(`
+        SELECT COUNT(*) as count FROM monthly_payment_records
+        WHERE payment_status IN ('Pending', 'Partially Paid', 'Overdue')
+          AND date(due_date) < date('now', '+5 hours', '+30 minutes')
+      `).get()?.count || 0;
+    } catch (e) {}
+    try {
+      pipeline.complaintsOpen = db.prepare(`SELECT COUNT(*) as count FROM complaints_notices WHERE status IN ('new', 'in_progress')`).get()?.count || 0;
+      pipeline.noticesPendingReply = db.prepare(`SELECT COUNT(*) as count FROM complaints_notices WHERE type IN ('legal_notice', 'demand_notice') AND status IN ('new', 'in_progress')`).get()?.count || 0;
+      pipeline.deadlinesThisWeek = db.prepare(`
+        SELECT COUNT(*) as count FROM complaints_notices
+        WHERE status IN ('new', 'in_progress') AND deadline IS NOT NULL
+          AND date(deadline) >= date('now', '+5 hours', '+30 minutes')
+          AND date(deadline) <= date('now', '+5 hours', '+30 minutes', '+7 days')
+      `).get()?.count || 0;
+    } catch (e) {}
+    try {
+      pipeline.gracePeriod = db.prepare(`
+        SELECT COUNT(DISTINCT client_id) as count FROM monthly_payment_records
+        WHERE payment_status IN ('Pending', 'Partially Paid', 'Overdue')
+          AND date(due_date) < date('now', '+5 hours', '+30 minutes')
+          AND date(due_date) >= date('now', '+5 hours', '+30 minutes', '-6 days')
+      `).get()?.count || 0;
+    } catch (e) {}
 
     // 4. Manager Overview
     let managerOverview = [];
@@ -119,6 +168,7 @@ router.get('/stats', authenticateToken, requireAdmin, (req, res) => {
         pendingTasks,
         pendingAgreements
       },
+      pipeline,
       managerOverview,
       recentLeads,
       recentClients,

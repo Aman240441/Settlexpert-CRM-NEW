@@ -29,6 +29,7 @@ export interface User {
   id_front?: string;
   id_back?: string;
   status: 'active' | 'inactive';
+  monthly_target?: number | null;
   employee_count?: number;
   lead_count?: number;
   client_count?: number;
@@ -175,7 +176,21 @@ export interface Lead {
   name: string;
   email?: string;
   phone: string;
+  whatsapp?: string;
+  city?: string;
+  source?: string;
   loan_amount: number;
+  monthly_emi?: number;
+  missed_emis?: number;
+  monthly_income?: number;
+  salary_date?: string;
+  employment_type?: string;
+  priority?: string;
+  last_remark?: string;
+  next_follow_up_at?: string;
+  fees_paid?: number;
+  is_overdue?: boolean;
+  is_due_today?: boolean;
   bank_name?: string;
   status: string;
   manager_id?: string;
@@ -287,6 +302,20 @@ export interface DashboardStats {
     todayFollowups: number;
     pendingTasks: number;
     pendingAgreements: number;
+  };
+  pipeline?: {
+    newLeads: number;
+    followUps: number;
+    agreementSent: number;
+    feesPending: number;
+    activeClients: number;
+    gracePeriod: number;
+    onboardingPending?: number;
+    intimationDndPending?: number;
+    complaintsOpen?: number;
+    noticesPendingReply?: number;
+    deadlinesThisWeek?: number;
+    paymentsOverdue?: number;
   };
   managerOverview: Array<{
     id: string;

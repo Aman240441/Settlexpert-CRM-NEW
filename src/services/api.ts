@@ -264,19 +264,31 @@ export const api = {
   },
   createTask: (data: any) => request<any>('/crm/tasks', { method: 'POST', body: JSON.stringify(data) }),
   updateTaskStatus: (id: string, status: string) => request<any>(`/crm/tasks/${id}/status`, { method: 'PATCH', body: JSON.stringify({ status }) }),
-  getReportsSummary: () => request<any>('/crm/reports-summary'),
+  getReportsSummary: (params?: { from_date?: string; to_date?: string }) =>
+    request<any>(`/crm/reports-summary${toQueryString(params)}`),
+  getDocuments: (params?: { client_id?: string; doc_type?: string }) =>
+    request<any>(`/crm/documents${toQueryString(params)}`),
+  createDocument: (data: any) => request<any>('/crm/documents', { method: 'POST', body: JSON.stringify(data) }),
+  deleteDocument: (id: string) => request<any>(`/crm/documents/${id}`, { method: 'DELETE' }),
 
   // Step 2 Employee CRM Dedicated APIs
   getCRMDashboardSummary: (params?: { date?: string; from_date?: string; to_date?: string; month?: string; year?: string }) =>
     request<any>(`/crm/dashboard/summary${toQueryString(params)}`),
-  getCRMLeads: (params?: { search?: string; status?: string; date?: string; calendar_date?: string; from_date?: string; to_date?: string; page?: number; limit?: number }) => {
+  getCRMLeads: (params?: { search?: string; status?: string; source?: string; counsellor?: string; city?: string; followup?: string; date?: string; calendar_date?: string; from_date?: string; to_date?: string; page?: number; limit?: number }) => {
     return request<any>(`/crm/leads${toQueryString(params)}`);
   },
+  checkLeadDuplicate: (phone: string) => request<any>(`/crm/leads/check-duplicate${toQueryString({ phone })}`),
   getCRMLead: (id: string) => request<any>(`/crm/leads/${id}`),
   createCRMLead: (data: any) => request<any>('/crm/leads', { method: 'POST', body: JSON.stringify(data) }),
   updateCRMLead: (id: string, data: any) => request<any>(`/crm/leads/${id}`, { method: 'PUT', body: JSON.stringify(data) }),
-  createCRMFollowUp: (id: string, data: any) => request<any>(`/crm/leads/${id}/follow-up`, { method: 'POST', body: JSON.stringify(data) }),
+  updateLeadStatus: (id: string, status: string) => request<any>(`/crm/leads/${id}/status`, { method: 'PATCH', body: JSON.stringify({ status }) }),
+  getLeadFollowUps: (id: string) => request<any>(`/crm/leads/${id}/follow-ups`),
+  addLeadFollowUp: (id: string, data: any) => request<any>(`/crm/leads/${id}/follow-ups`, { method: 'POST', body: JSON.stringify(data) }),
+  createCRMFollowUp: (id: string, data: any) => request<any>(`/crm/leads/${id}/follow-ups`, { method: 'POST', body: JSON.stringify(data) }),
   convertCRMLead: (id: string) => request<any>(`/crm/leads/${id}/convert`, { method: 'POST' }),
+  getMyTarget: () => request<{ monthly_target: number | null }>('/crm/my-target'),
+  updateEmployeeTarget: (id: string, monthly_target: number | null) =>
+    request<any>(`/employees/${id}/target`, { method: 'PATCH', body: JSON.stringify({ monthly_target }) }),
   getCRMClients: (params?: { search?: string; case_status?: string; month?: string; date?: string; calendar_date?: string; from_date?: string; to_date?: string; page?: number; limit?: number }) => {
     return request<any>(`/crm/clients${toQueryString(params)}`);
   },
@@ -285,7 +297,17 @@ export const api = {
   updateCRMClient: (id: string, data: any) => request<any>(`/crm/clients/${id}`, { method: 'PUT', body: JSON.stringify(data) }),
   deleteCRMClient: (id: string) => request<any>(`/crm/clients/${id}`, { method: 'DELETE' }),
   addCRMLender: (clientId: string, data: any) => request<any>(`/crm/clients/${clientId}/lenders`, { method: 'POST', body: JSON.stringify(data) }),
+  updateCRMLender: (clientId: string, lenderId: string, data: any) => request<any>(`/crm/clients/${clientId}/lenders/${lenderId}`, { method: 'PATCH', body: JSON.stringify(data) }),
   deleteCRMLender: (clientId: string, lenderId: string) => request<any>(`/crm/clients/${clientId}/lenders/${lenderId}`, { method: 'DELETE' }),
+  assignCRMClient: (clientId: string, data: { employee_id?: string | null; finance_id?: string | null; advocate_id?: string | null }) =>
+    request<any>(`/crm/clients/${clientId}/assign`, { method: 'PATCH', body: JSON.stringify(data) }),
+  getComplaints: () => request<any>('/crm/complaints'),
+  createComplaint: (data: any) => request<any>('/crm/complaints', { method: 'POST', body: JSON.stringify(data) }),
+  updateComplaint: (id: string, data: { status?: string; reply_sent_date?: string; assigned_advocate_id?: string }) =>
+    request<any>(`/crm/complaints/${id}`, { method: 'PATCH', body: JSON.stringify(data) }),
+  getFinanceDueGrace: () => request<{ dueToday: any[]; graceList: any[]; overdue: any[] }>('/crm/finance/due-grace'),
+  toggleClientPortalLock: (clientId: string, locked: boolean, reason: string) =>
+    request<any>(`/crm/clients/${clientId}/portal-lock`, { method: 'PATCH', body: JSON.stringify({ locked, reason }) }),
   getCRMAgreements: (params?: { search?: string; status?: string; date?: string; calendar_date?: string; from_date?: string; to_date?: string; page?: number; limit?: number }) => {
     return request<any>(`/crm/agreements${toQueryString(params)}`);
   },

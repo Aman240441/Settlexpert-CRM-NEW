@@ -1,29 +1,9 @@
-import React, { useState } from 'react';
-import {
-  Gauge,
-  Layers,
-  UserCheck,
-  FileSignature,
-  Menu,
-  Maximize2,
-  ChevronDown,
-  ChevronRight,
-  LogOut,
-  ArrowLeftRight,
-  Calendar,
-  Mail,
-  Phone,
-  Building2,
-  Briefcase,
-  FileSpreadsheet
-} from 'lucide-react';
+import React, { useEffect, useState } from 'react';
 import { useAuth } from '../../context/AuthContext';
-import { EmployeeDashboardView } from './EmployeeDashboardView';
-import { EmployeeLeadsView } from './EmployeeLeadsView';
+import { api } from '../../services/api';
+import { LeadsView } from '../crm/LeadsView';
 import { EmployeeClientsView } from './EmployeeClientsView';
-import { EmployeeAgreementsView } from './EmployeeAgreementsView';
-import { NotificationBell } from '../common/NotificationBell';
-import { ClientOnboardingMainView } from '../crm/ClientOnboardingMainView';
+import { ArrowLeft, LogOut, Target } from 'lucide-react';
 
 interface EmployeeWorkspaceProps {
   onSwitchToAdmin?: () => void;
@@ -31,439 +11,59 @@ interface EmployeeWorkspaceProps {
 
 export const EmployeeWorkspace: React.FC<EmployeeWorkspaceProps> = ({ onSwitchToAdmin }) => {
   const { user, logout } = useAuth();
-  const [activeTab, setActiveTab] = useState<'dashboard' | 'leads' | 'clients' | 'agreements' | 'onboarding-form'>('dashboard');
-  const [sidebarOpen, setSidebarOpen] = useState(true);
-  const [leadsOpen, setLeadsOpen] = useState(true);
-  const [clientsOpen, setClientsOpen] = useState(true);
-  const [agreementsOpen, setAgreementsOpen] = useState(true);
+  const [tab, setTab] = useState<'followups' | 'leads' | 'clients'>('followups');
+  const [target, setTarget] = useState<number | null>(null);
 
-  const [leadsFilter, setLeadsFilter] = useState<string>('');
-  const [leadsNavKey, setLeadsNavKey] = useState(0);
-  const [clientsFilter, setClientsFilter] = useState<string>('');
-  const [clientsNavKey, setClientsNavKey] = useState(0);
-  const [agreementPreselect, setAgreementPreselect] = useState<any>(null);
-  const [showProfileMenu, setShowProfileMenu] = useState(false);
-  const profileRef = React.useRef<HTMLDivElement>(null);
-
-  React.useEffect(() => {
-    const handleClickOutside = (e: MouseEvent) => {
-      if (profileRef.current && !profileRef.current.contains(e.target as Node)) {
-        setShowProfileMenu(false);
-      }
-    };
-    document.addEventListener('mousedown', handleClickOutside);
-    return () => document.removeEventListener('mousedown', handleClickOutside);
+  useEffect(() => {
+    api.getMyTarget().then((r) => setTarget(r.monthly_target)).catch(() => setTarget(null));
   }, []);
 
-  const handleNavigateFromDashboard = (tab: 'clients' | 'agreements' | 'leads', filter?: string) => {
-    if (tab === 'leads') {
-      setLeadsFilter(filter || '');
-      setLeadsNavKey(k => k + 1);
-      setActiveTab('leads');
-    } else if (tab === 'clients') {
-      setClientsFilter(filter || '');
-      setClientsNavKey(k => k + 1);
-      setActiveTab('clients');
-    } else {
-      setActiveTab('agreements');
-    }
-  };
-
-  const handleNavigateToAgreement = (record: any) => {
-    setAgreementPreselect(record);
-    setActiveTab('agreements');
-  };
-
-  const toggleFullscreen = () => {
-    if (!document.fullscreenElement) {
-      document.documentElement.requestFullscreen().catch(() => { });
-    } else {
-      document.exitFullscreen().catch(() => { });
-    }
-  };
-
   return (
-    <div className="min-h-screen bg-[#F8FAFC] text-[#334155] flex font-sans antialiased">
-      {/* Sidebar */}
-      <aside
-        className={`bg-[#1E293B] border-r border-[#334155] transition-all duration-300 flex flex-col shrink-0 z-[500] ${sidebarOpen ? 'w-64' : 'w-20'
-          }`}
-      >
-        {/* Top Logo */}
-        <div className="h-20 flex items-center px-5 border-b border-[#334155]">
-          {sidebarOpen ? (
-            <div className="bg-white px-3 py-1.5 rounded-xl shadow-xs inline-flex items-center">
-              <img
-                src="/logo.png"
-                alt="SettleXpert"
-                className="h-8 max-h-8 w-auto max-w-[190px] object-contain"
-              />
-            </div>
-          ) : (
-            <div className="bg-white p-1.5 rounded-xl shadow-xs mx-auto">
-              <img
-                src="/logo.png"
-                alt="SettleXpert"
-                className="h-7 w-7 object-contain"
-              />
-            </div>
+    <div className="min-h-screen bg-[#F8FAFC]">
+      <header className="h-16 bg-white border-b border-[#E2E8F0] px-4 sm:px-6 flex items-center justify-between gap-2 sticky top-0 z-20">
+        <div className="flex items-center gap-3 min-w-0">
+          {onSwitchToAdmin && (
+            <button onClick={onSwitchToAdmin} className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl border border-[#E2E8F0] text-xs font-semibold hover:bg-[#F8FAFC] cursor-pointer">
+              <ArrowLeft className="h-3.5 w-3.5" /> Admin
+            </button>
           )}
+          <h1 className="text-sm sm:text-base font-bold text-[#1E293B] truncate">Counsellor CRM Workspace</h1>
         </div>
 
-        {/* Sidebar Menu Items */}
-        <nav className="flex-1 p-3 space-y-1.5 overflow-y-auto text-xs font-semibold">
-          {/* Dashboard */}
-          <button
-            onClick={() => setActiveTab('dashboard')}
-            className={`w-full flex items-center space-x-3 px-3.5 py-2.5 rounded-xl transition-all ${activeTab === 'dashboard'
-              ? 'bg-[#3B82F6] text-white shadow-sm'
-              : 'text-slate-300 hover:bg-[#334155] hover:text-white'
-              }`}
-          >
-            <Gauge className="h-4 w-4 shrink-0" />
-            {sidebarOpen && <span className="font-bold">Dashboard</span>}
+        <div className="flex items-center gap-3 shrink-0">
+          <div className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-[#EFF6FF] text-[#2563EB] text-xs font-semibold">
+            <Target className="h-3.5 w-3.5" />
+            <span>{target !== null && target !== undefined ? `Target: ₹${Number(target).toLocaleString('en-IN')}` : 'Target not set'}</span>
+          </div>
+          <span className="text-xs font-medium text-[#64748B]">{user?.name}</span>
+          <button onClick={logout} className="p-2 rounded-xl hover:bg-red-50 text-[#64748B] hover:text-red-600 cursor-pointer">
+            <LogOut className="h-4 w-4" />
           </button>
+        </div>
+      </header>
 
-          {/* Leads */}
-          <div>
+      <div className="max-w-7xl mx-auto p-4 sm:p-6 space-y-4 min-w-0">
+        <div className="flex items-center gap-2 flex-wrap">
+          {[
+            { id: 'followups', label: "Today's Follow-ups" },
+            { id: 'leads', label: 'My Leads' },
+            { id: 'clients', label: 'My Clients' },
+          ].map((t) => (
             <button
-              onClick={() => {
-                setLeadsOpen(!leadsOpen);
-                setLeadsFilter('all');
-                setActiveTab('leads');
-              }}
-              className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl transition-all ${activeTab === 'leads'
-                ? 'bg-[#334155] text-white'
-                : 'text-slate-300 hover:bg-[#334155] hover:text-white'
-                }`}
+              key={t.id}
+              onClick={() => setTab(t.id as any)}
+              className={`px-4 py-2 rounded-xl text-xs font-semibold cursor-pointer ${
+                tab === t.id ? 'bg-[#2563EB] text-white' : 'bg-white border border-[#E2E8F0] text-[#475569]'
+              }`}
             >
-              <div className="flex items-center space-x-3">
-                <Layers className="h-4 w-4 shrink-0" />
-                {sidebarOpen && <span>Leads</span>}
-              </div>
-              {sidebarOpen && (
-                <ChevronDown
-                  className={`h-3.5 w-3.5 transition-transform ${leadsOpen ? 'rotate-0' : '-rotate-90'}`}
-                />
-              )}
+              {t.label}
             </button>
-            {sidebarOpen && leadsOpen && (
-              <div className="pl-8 pr-1 py-1 space-y-1 border-l border-[#334155] ml-4">
-                <button
-                  onClick={() => {
-                    setLeadsFilter('all');
-                    setLeadsNavKey(k => k + 1);
-                    setActiveTab('leads');
-                  }}
-                  className={`w-full text-left py-1.5 px-3 rounded-lg text-[11px] font-medium transition-all ${activeTab === 'leads'
-                    ? 'bg-[#3B82F6] text-white font-bold shadow-xs'
-                    : 'text-slate-400 hover:text-white hover:bg-[#334155]'
-                    }`}
-                >
-                  Lead List
-                </button>
-              </div>
-            )}
-          </div>
+          ))}
+        </div>
 
-          {/* Clients */}
-          <div>
-            <button
-              onClick={() => {
-                setClientsOpen(!clientsOpen);
-                setActiveTab('clients');
-              }}
-              className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl transition-all ${activeTab === 'clients'
-                ? 'bg-[#334155] text-white'
-                : 'text-slate-300 hover:bg-[#334155] hover:text-white'
-                }`}
-            >
-              <div className="flex items-center space-x-3">
-                <UserCheck className="h-4 w-4 shrink-0" />
-                {sidebarOpen && <span>Clients</span>}
-              </div>
-              {sidebarOpen && (
-                <ChevronDown
-                  className={`h-3.5 w-3.5 transition-transform ${clientsOpen ? 'rotate-0' : '-rotate-90'}`}
-                />
-              )}
-            </button>
-            {sidebarOpen && clientsOpen && (
-              <div className="pl-8 pr-1 py-1 space-y-1 border-l border-[#334155] ml-4">
-                <button
-                  onClick={() => {
-                    setClientsFilter('');
-                    setActiveTab('clients');
-                  }}
-                  className={`w-full text-left py-1.5 px-3 rounded-lg text-[11px] font-medium transition-all ${activeTab === 'clients'
-                    ? 'bg-[#3B82F6] text-white font-bold shadow-xs'
-                    : 'text-slate-400 hover:text-white hover:bg-[#334155]'
-                    }`}
-                >
-                  Client List
-                </button>
-              </div>
-            )}
-          </div>
-
-          {/* Agreements */}
-          <div>
-            <button
-              onClick={() => {
-                setAgreementsOpen(!agreementsOpen);
-                setActiveTab('agreements');
-              }}
-              className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl transition-all ${activeTab === 'agreements'
-                ? 'bg-[#334155] text-white'
-                : 'text-slate-300 hover:bg-[#334155] hover:text-white'
-                }`}
-            >
-              <div className="flex items-center space-x-3">
-                <FileSignature className="h-4 w-4 shrink-0" />
-                {sidebarOpen && <span>Agreements</span>}
-              </div>
-              {sidebarOpen && (
-                <ChevronDown
-                  className={`h-3.5 w-3.5 transition-transform ${agreementsOpen ? 'rotate-0' : '-rotate-90'}`}
-                />
-              )}
-            </button>
-            {sidebarOpen && agreementsOpen && (
-              <div className="pl-8 pr-1 py-1 space-y-1 border-l border-[#334155] ml-4">
-                <button
-                  onClick={() => {
-                    setAgreementPreselect(null);
-                    setActiveTab('agreements');
-                  }}
-                  className={`w-full text-left py-1.5 px-3 rounded-lg text-[11px] font-medium transition-all ${activeTab === 'agreements'
-                    ? 'bg-[#3B82F6] text-white font-bold shadow-xs'
-                    : 'text-slate-400 hover:text-white hover:bg-[#334155]'
-                    }`}
-                >
-                  Agreement List
-                </button>
-              </div>
-            )}
-          </div>
-        </nav>
-
-        {/* Footer */}
-        {sidebarOpen && (
-          <div className="p-3 border-t border-[#334155] text-center">
-            <span className="text-[10px] text-slate-400 font-medium">Settl Expert v1.0 • Employee CRM</span>
-          </div>
-        )}
-      </aside>
-
-      {/* Main Content Area */}
-      <div className="flex-1 flex flex-col min-w-0 overflow-hidden bg-[#F8FAFC]">
-        {/* Top Header Bar */}
-        <header className="h-14 bg-white border-b border-[#E2E8F0] px-4 flex items-center justify-between shrink-0">
-          {/* Left: Hamburger & Welcome Back */}
-          <div className="flex items-center space-x-3">
-            <button
-              onClick={() => setSidebarOpen(!sidebarOpen)}
-              className="p-1.5 rounded-lg hover:bg-[#F8FAFC] text-slate-600 transition-colors"
-            >
-              <Menu className="h-5 w-5" />
-            </button>
-            <span className="text-sm font-bold text-[#1E293B] tracking-tight">
-              Welcome Back!
-            </span>
-          </div>
-
-          {/* Right: Notifications, Fullscreen & User Profile */}
-          <div className="flex items-center space-x-3">
-            {/* Notification Bell */}
-            <NotificationBell onViewClient={(clientId) => { setActiveTab('clients'); }} />
-
-            {/* Admin Switcher */}
-            {user?.role === 'admin' && onSwitchToAdmin && (
-              <button
-                onClick={onSwitchToAdmin}
-                className="px-3 py-1.5 rounded-xl bg-white hover:bg-[#F8FAFC] text-[#334155] hover:text-[#2563EB] border border-[#E2E8F0] text-xs font-semibold transition-all flex items-center space-x-1.5 shadow-xs cursor-pointer"
-              >
-                <ArrowLeftRight className="h-3.5 w-3.5 text-[#3B82F6]" />
-                <span>Admin Master Control</span>
-              </button>
-            )}
-
-            <button
-              onClick={toggleFullscreen}
-              className="p-1.5 rounded-lg hover:bg-[#F8FAFC] text-slate-600 transition-colors hidden sm:block cursor-pointer"
-              title="Toggle Fullscreen"
-            >
-              <Maximize2 className="h-4 w-4" />
-            </button>
-
-            {/* Profile Menu Dropdown */}
-            <div className="relative" ref={profileRef}>
-              <button
-                type="button"
-                onClick={() => setShowProfileMenu(!showProfileMenu)}
-                className="flex items-center space-x-2.5 p-1 pl-1.5 rounded-xl hover:bg-[#F8FAFC] transition-colors cursor-pointer"
-                aria-label="Employee profile menu"
-                aria-expanded={showProfileMenu}
-              >
-                <div className="h-8 w-8 rounded-xl bg-[#3B82F6] flex items-center justify-center text-white font-black text-xs shadow-xs overflow-hidden">
-                  {user?.profile_image ? (
-                    <img src={user.profile_image} alt={user?.name} className="h-full w-full object-cover" />
-                  ) : (
-                    <span>{user?.name?.charAt(0) || 'U'}</span>
-                  )}
-                </div>
-                <div className="text-left hidden md:block">
-                  <div className="text-xs font-bold text-[#1E293B] truncate max-w-[120px]">
-                    {user?.name}
-                  </div>
-                  <div className="text-[10px] text-[#2563EB] font-bold">
-                    Employee CRM
-                  </div>
-                </div>
-                <ChevronDown className="h-3 w-3 text-slate-500" />
-              </button>
-
-              {/* Profile Dropdown Popup */}
-              {showProfileMenu && (
-                <div className="absolute right-0 mt-2 w-80 bg-white rounded-2xl shadow-2xl border border-slate-200/90 py-0 z-[100] animate-in fade-in zoom-in-95 duration-100 overflow-hidden text-left">
-                  {/* Header Banner with Profile Picture & Info */}
-                  <div className="p-4 bg-[#1E293B] text-white relative">
-                    <div className="flex items-center space-x-3.5">
-                      <div className="h-10 w-10 rounded-xl bg-white/10 flex items-center justify-center text-white font-black text-sm shadow-xs border border-white/20 overflow-hidden shrink-0">
-                        {user?.profile_image ? (
-                          <img src={user.profile_image} alt={user?.name} className="h-full w-full object-cover" />
-                        ) : (
-                          <span>{user?.name?.charAt(0) || 'U'}</span>
-                        )}
-                      </div>
-                      <div className="min-w-0 flex-1">
-                        <div className="font-bold text-sm truncate">{user?.name}</div>
-                        <span className="px-2 py-0.5 rounded-md bg-white/20 text-[10px] font-bold text-white uppercase tracking-wider">
-                          Employee
-                        </span>
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* Profile Details List */}
-                  <div className="p-3.5 space-y-2.5 text-xs text-slate-700 bg-slate-50/50 border-b border-slate-100">
-                    {/* Designation */}
-                    <div className="flex items-center justify-between text-[11px]">
-                      <span className="text-slate-500 flex items-center gap-1.5 font-medium">
-                        <Briefcase className="h-3.5 w-3.5 text-amber-600 shrink-0" />
-                        <span>Designation</span>
-                      </span>
-                      <span className="font-bold text-slate-800 truncate max-w-[160px]">
-                        {user?.designation || 'Debt Settlement Consultant'}
-                      </span>
-                    </div>
-
-                    {/* Joining Date */}
-                    <div className="flex items-center justify-between text-[11px]">
-                      <span className="text-slate-500 flex items-center gap-1.5 font-medium">
-                        <Calendar className="h-3.5 w-3.5 text-amber-600 shrink-0" />
-                        <span>Joining Date</span>
-                      </span>
-                      <span className="font-bold text-slate-800 font-mono">
-                        {user?.joining_date ? new Date(user.joining_date).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }) : '04 Sep 2026'}
-                      </span>
-                    </div>
-
-                    {/* Department */}
-                    <div className="flex items-center justify-between text-[11px]">
-                      <span className="text-slate-500 flex items-center gap-1.5 font-medium">
-                        <Building2 className="h-3.5 w-3.5 text-amber-600 shrink-0" />
-                        <span>Department</span>
-                      </span>
-                      <span className="font-bold text-slate-800 truncate max-w-[160px]">
-                        {user?.department_name || 'Operations'}
-                      </span>
-                    </div>
-
-                    {/* Email */}
-                    <div className="flex items-center justify-between text-[11px]">
-                      <span className="text-slate-500 flex items-center gap-1.5 font-medium">
-                        <Mail className="h-3.5 w-3.5 text-amber-600 shrink-0" />
-                        <span>Email</span>
-                      </span>
-                      <span className="font-medium text-slate-800 truncate max-w-[160px]" title={user?.email}>
-                        {user?.email}
-                      </span>
-                    </div>
-
-                    {/* Phone */}
-                    {user?.phone && (
-                      <div className="flex items-center justify-between text-[11px]">
-                        <span className="text-slate-500 flex items-center gap-1.5 font-medium">
-                          <Phone className="h-3.5 w-3.5 text-amber-600 shrink-0" />
-                          <span>Phone</span>
-                        </span>
-                        <span className="font-medium text-slate-800 font-mono">
-                          {user.phone}
-                        </span>
-                      </div>
-                    )}
-                  </div>
-
-                  {/* Actions */}
-                  <div className="p-2 space-y-1">
-                    {onSwitchToAdmin && (
-                      <button
-                        onClick={() => {
-                          setShowProfileMenu(false);
-                          onSwitchToAdmin();
-                        }}
-                        className="w-full text-left px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-100 rounded-xl flex items-center space-x-2 transition-colors cursor-pointer"
-                      >
-                        <ArrowLeftRight className="h-3.5 w-3.5 text-indigo-600" />
-                        <span>Switch to Master Admin</span>
-                      </button>
-                    )}
-
-                    <button
-                      onClick={() => {
-                        setShowProfileMenu(false);
-                        logout();
-                      }}
-                      className="w-full text-left px-3 py-2 text-xs font-semibold text-rose-600 hover:bg-rose-50 rounded-xl flex items-center space-x-2 transition-colors cursor-pointer"
-                    >
-                      <LogOut className="h-3.5 w-3.5" />
-                      <span>Sign Out</span>
-                    </button>
-                  </div>
-                </div>
-              )}
-            </div>
-          </div>
-        </header>
-
-        {/* Workspace Views */}
-        <main className="flex-1 overflow-y-auto p-4 sm:p-6 bg-[#f9fafb]">
-          {activeTab === 'dashboard' && (
-            <EmployeeDashboardView onNavigateTab={handleNavigateFromDashboard} />
-          )}
-          {activeTab === 'leads' && (
-            <EmployeeLeadsView
-              key={`leads-${leadsNavKey}-${leadsFilter}`}
-              initialStatusFilter={leadsFilter}
-              onNavigateToAgreement={handleNavigateToAgreement}
-              onNavigateToClients={() => setActiveTab('clients')}
-            />
-          )}
-          {activeTab === 'clients' && (
-            <EmployeeClientsView
-              key={`clients-${clientsNavKey}-${clientsFilter}`}
-              initialCaseStatusFilter={clientsFilter}
-              onNavigateToAgreement={handleNavigateToAgreement}
-            />
-          )}
-          {activeTab === 'agreements' && (
-            <EmployeeAgreementsView preselectedClient={agreementPreselect} />
-          )}
-          {activeTab === 'onboarding-form' && (
-            <ClientOnboardingMainView userRole="employee" />
-          )}
-        </main>
+        {tab === 'followups' && <LeadsView initialFollowup="today" />}
+        {tab === 'leads' && <LeadsView />}
+        {tab === 'clients' && <EmployeeClientsView />}
       </div>
     </div>
   );

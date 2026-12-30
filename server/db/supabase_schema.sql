@@ -456,3 +456,114 @@ CREATE INDEX IF NOT EXISTS idx_payments_client ON payments(client_id);
 CREATE INDEX IF NOT EXISTS idx_pdn_client ON payment_due_notifications(client_id);
 CREATE INDEX IF NOT EXISTS idx_pdn_status ON payment_due_notifications(status);
 CREATE INDEX IF NOT EXISTS idx_audit_logs_created_at ON audit_logs(created_at);
+
+
+-- Fix 2: 31 Client Onboarding Columns (safe idempotent ALTERs)
+ALTER TABLE clients ADD COLUMN IF NOT EXISTS occupation TEXT;
+ALTER TABLE clients ADD COLUMN IF NOT EXISTS is_married TEXT;
+ALTER TABLE clients ADD COLUMN IF NOT EXISTS living_with TEXT;
+ALTER TABLE clients ADD COLUMN IF NOT EXISTS accommodation TEXT;
+ALTER TABLE clients ADD COLUMN IF NOT EXISTS spouse_phone TEXT;
+ALTER TABLE clients ADD COLUMN IF NOT EXISTS num_lenders INTEGER;
+ALTER TABLE clients ADD COLUMN IF NOT EXISTS salary_account_bank TEXT;
+ALTER TABLE clients ADD COLUMN IF NOT EXISTS salary_date TEXT;
+ALTER TABLE clients ADD COLUMN IF NOT EXISTS auto_debit_lenders TEXT;
+ALTER TABLE clients ADD COLUMN IF NOT EXISTS blank_cheque_lenders TEXT;
+ALTER TABLE clients ADD COLUMN IF NOT EXISTS spouse_monthly_income NUMERIC(12, 2);
+ALTER TABLE clients ADD COLUMN IF NOT EXISTS parents_monthly_income NUMERIC(12, 2);
+ALTER TABLE clients ADD COLUMN IF NOT EXISTS other_monthly_income NUMERIC(12, 2);
+ALTER TABLE clients ADD COLUMN IF NOT EXISTS family_monthly_income NUMERIC(12, 2);
+ALTER TABLE clients ADD COLUMN IF NOT EXISTS family_monthly_expenses NUMERIC(12, 2);
+ALTER TABLE clients ADD COLUMN IF NOT EXISTS monthly_emi NUMERIC(12, 2);
+ALTER TABLE clients ADD COLUMN IF NOT EXISTS emi_income_ratio NUMERIC(6, 2);
+ALTER TABLE clients ADD COLUMN IF NOT EXISTS emi_management_earlier TEXT;
+ALTER TABLE clients ADD COLUMN IF NOT EXISTS loan_reasons TEXT;
+ALTER TABLE clients ADD COLUMN IF NOT EXISTS default_reasons TEXT;
+ALTER TABLE clients ADD COLUMN IF NOT EXISTS settlement_fund_source TEXT;
+ALTER TABLE clients ADD COLUMN IF NOT EXISTS onboarding_points_explained TEXT;
+ALTER TABLE clients ADD COLUMN IF NOT EXISTS agreed_truecaller TEXT;
+ALTER TABLE clients ADD COLUMN IF NOT EXISTS agreed_cctv TEXT;
+ALTER TABLE clients ADD COLUMN IF NOT EXISTS spouse_aware TEXT;
+ALTER TABLE clients ADD COLUMN IF NOT EXISTS parents_aware TEXT;
+ALTER TABLE clients ADD COLUMN IF NOT EXISTS early_drop_likelihood TEXT;
+ALTER TABLE clients ADD COLUMN IF NOT EXISTS onboarding_comments TEXT;
+ALTER TABLE clients ADD COLUMN IF NOT EXISTS onboarding_advocate_name TEXT;
+ALTER TABLE clients ADD COLUMN IF NOT EXISTS onboarding_advocate_email TEXT;
+ALTER TABLE clients ADD COLUMN IF NOT EXISTS preferred_third_location TEXT;
+
+
+-- Fix 3: Lead Pipeline & Employee Target Columns
+ALTER TABLE leads ADD COLUMN IF NOT EXISTS whatsapp TEXT;
+ALTER TABLE leads ADD COLUMN IF NOT EXISTS source TEXT;
+ALTER TABLE leads ADD COLUMN IF NOT EXISTS monthly_emi NUMERIC(12, 2);
+ALTER TABLE leads ADD COLUMN IF NOT EXISTS missed_emis INTEGER;
+ALTER TABLE leads ADD COLUMN IF NOT EXISTS salary_date TEXT;
+ALTER TABLE leads ADD COLUMN IF NOT EXISTS priority TEXT;
+ALTER TABLE leads ADD COLUMN IF NOT EXISTS next_follow_up_at TEXT;
+ALTER TABLE leads ADD COLUMN IF NOT EXISTS last_remark TEXT;
+ALTER TABLE leads ADD COLUMN IF NOT EXISTS fees_paid INTEGER DEFAULT 0;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS monthly_target NUMERIC(12, 2);
+
+
+-- Fix 4: Assignment & Intimation/DND Tracker
+ALTER TABLE clients ADD COLUMN IF NOT EXISTS finance_id TEXT REFERENCES users(id) ON DELETE SET NULL;
+ALTER TABLE lenders ADD COLUMN IF NOT EXISTS account_last4 TEXT;
+ALTER TABLE lenders ADD COLUMN IF NOT EXISTS intimation_status TEXT DEFAULT 'pending';
+ALTER TABLE lenders ADD COLUMN IF NOT EXISTS intimation_sent_at TEXT;
+ALTER TABLE lenders ADD COLUMN IF NOT EXISTS intimation_sent_by TEXT;
+ALTER TABLE lenders ADD COLUMN IF NOT EXISTS intimation_mail_ref TEXT;
+ALTER TABLE lenders ADD COLUMN IF NOT EXISTS dnd_status TEXT DEFAULT 'pending';
+ALTER TABLE lenders ADD COLUMN IF NOT EXISTS dnd_sent_at TEXT;
+ALTER TABLE lenders ADD COLUMN IF NOT EXISTS dnd_sent_by TEXT;
+ALTER TABLE lenders ADD COLUMN IF NOT EXISTS dnd_mail_ref TEXT;
+CREATE TABLE IF NOT EXISTS client_assignments (
+  id TEXT PRIMARY KEY,
+  client_id TEXT NOT NULL REFERENCES clients(id) ON DELETE CASCADE,
+  role_type TEXT NOT NULL,
+  assigned_to_id TEXT,
+  assigned_to_name TEXT,
+  assigned_by TEXT,
+  created_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+
+-- Fix 5: Advocate Queue (Complaints & Notices)
+CREATE TABLE IF NOT EXISTS complaints_notices (
+  id TEXT PRIMARY KEY,
+  client_id TEXT NOT NULL REFERENCES clients(id) ON DELETE CASCADE,
+  lender_name TEXT,
+  type TEXT NOT NULL CHECK (type IN ('harassment_call', 'legal_notice', 'demand_notice', 'other')),
+  received_date TEXT,
+  description TEXT,
+  file_url TEXT,
+  file_name TEXT,
+  deadline TEXT,
+  assigned_advocate_id TEXT,
+  reply_sent_date TEXT,
+  status TEXT NOT NULL DEFAULT 'new' CHECK (status IN ('new', 'in_progress', 'reply_sent', 'closed')),
+  created_by TEXT,
+  created_at TIMESTAMPTZ DEFAULT NOW(),
+  updated_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+
+-- Fix 6: Portal Lock & Collection Tracking
+ALTER TABLE clients ADD COLUMN IF NOT EXISTS portal_locked INTEGER DEFAULT 0;
+ALTER TABLE clients ADD COLUMN IF NOT EXISTS portal_lock_reason TEXT;
+ALTER TABLE clients ADD COLUMN IF NOT EXISTS portal_locked_by TEXT;
+ALTER TABLE clients ADD COLUMN IF NOT EXISTS portal_locked_at TEXT;
+ALTER TABLE payments ADD COLUMN IF NOT EXISTS collected_by TEXT;
+
+
+-- Fix 7: Document Repository
+CREATE TABLE IF NOT EXISTS documents (
+  id TEXT PRIMARY KEY,
+  client_id TEXT NOT NULL REFERENCES clients(id) ON DELETE CASCADE,
+  lender_id TEXT REFERENCES lenders(id) ON DELETE SET NULL,
+  doc_type TEXT NOT NULL CHECK (doc_type IN ('kyc', 'agreement', 'intimation_dnd', 'complaint_proof', 'settlement_letter', 'noc', 'other')),
+  title TEXT NOT NULL,
+  file_url TEXT NOT NULL,
+  file_name TEXT,
+  uploaded_by TEXT,
+  created_at TIMESTAMPTZ DEFAULT NOW()
+);

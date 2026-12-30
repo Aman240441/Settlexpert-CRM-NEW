@@ -1,461 +1,285 @@
 import React, { useEffect, useState } from 'react';
-import {
-  Users,
-  UserCheck,
-  Scale,
-  DollarSign,
-  Layers,
-  FileSignature,
-  CreditCard,
-  Clock,
-  CheckCircle2,
-  Calendar,
-  ArrowRight,
-  TrendingUp,
-  Activity,
-  ShieldCheck,
-  Building2,
-  Phone,
-  ArrowUpRight
-} from 'lucide-react';
 import { api } from '../../services/api';
 import { DashboardStats } from '../../types';
-import { StatCard } from '../common/StatCard';
-import { Badge } from '../common/Badge';
+import { formatIST } from '../../utils/date';
+import {
+  Users, UserCheck, Scale, PhoneCall, Briefcase, FileText,
+  IndianRupee, Clock, AlertCircle, ArrowRight
+} from 'lucide-react';
 
 interface AdminDashboardProps {
   onNavigate: (section: string) => void;
 }
 
+const fmtINR = (n?: number) => `₹${Number(n || 0).toLocaleString('en-IN')}`;
+
 export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onNavigate }) => {
   const [stats, setStats] = useState<DashboardStats | null>(null);
   const [loading, setLoading] = useState(true);
-
-  const fetchStats = async () => {
-    try {
-      setLoading(true);
-      const data = await api.getDashboardStats();
-      setStats(data);
-    } catch (err) {
-      console.error('Error fetching dashboard stats:', err);
-    } finally {
-      setLoading(false);
-    }
-  };
+  const [error, setError] = useState('');
 
   useEffect(() => {
-    fetchStats();
+    api
+      .getDashboardStats()
+      .then(setStats)
+      .catch((e) => setError(e.message || 'Failed to load dashboard'))
+      .finally(() => setLoading(false));
   }, []);
 
-  const formatCurrency = (amt: number) => {
-    return new Intl.NumberFormat('en-IN', {
-      style: 'currency',
-      currency: 'INR',
-      maximumFractionDigits: 0,
-    }).format(amt || 0);
-  };
-
   if (loading) {
+    return <div className="p-8 text-sm text-[#64748B]">Loading dashboard...</div>;
+  }
+
+  if (error || !stats) {
     return (
-      <div className="flex h-96 items-center justify-center">
-        <div className="flex flex-col items-center space-y-3">
-          <div className="h-8 w-8 animate-spin rounded-full border-2 border-blue-500 border-t-transparent" />
-          <p className="text-xs text-slate-400 font-medium">Loading Settl Expert Command Center...</p>
-        </div>
+      <div className="p-4 rounded-xl bg-red-50 border border-red-200 text-red-700 text-sm">
+        {error || 'No dashboard data available'}
       </div>
     );
   }
 
+  const countCards = [
+    { label: 'Total Leads', value: stats.counts.totalLeads, icon: PhoneCall, nav: 'leads' },
+    { label: 'Total Clients', value: stats.counts.totalClients, icon: Briefcase, nav: 'clients' },
+    { label: 'Agreements', value: stats.counts.totalAgreements, icon: FileText, nav: 'agreements' },
+    { label: 'Active Managers', value: stats.counts.totalManagers, icon: UserCheck, nav: 'managers' },
+    { label: 'Active Employees', value: stats.counts.totalEmployees, icon: Users, nav: 'employees' },
+    { label: 'Active Advocates', value: stats.counts.totalAdvocates, icon: Scale, nav: 'advocates' },
+  ];
+
+  const pipeline = stats.pipeline || {
+    newLeads: 0, followUps: 0, agreementSent: 0, feesPending: 0, activeClients: 0, gracePeriod: 0,
+    onboardingPending: 0, intimationDndPending: 0, complaintsOpen: 0, noticesPendingReply: 0, deadlinesThisWeek: 0, paymentsOverdue: 0,
+  };
+  const pipelineStages = [
+    { label: 'New Lead', value: pipeline.newLeads, nav: 'leads' },
+    { label: 'Follow-up', value: pipeline.followUps, nav: 'follow-ups' },
+    { label: 'Agreement Sent', value: pipeline.agreementSent, nav: 'agreements' },
+    { label: 'Fees Pending', value: pipeline.feesPending, nav: 'collections' },
+    { label: 'Active Client', value: pipeline.activeClients, nav: 'clients' },
+    { label: 'Grace Period (6d)', value: pipeline.gracePeriod, nav: 'payments' },
+    { label: 'Payments Overdue', value: pipeline.paymentsOverdue ?? 0, nav: 'payments' },
+    { label: 'Onboarding Pending', value: pipeline.onboardingPending ?? 0, nav: 'onboarding-form' },
+    { label: 'Intimation/DND Pending', value: pipeline.intimationDndPending ?? 0, nav: 'clients' },
+    { label: 'Complaints Open', value: pipeline.complaintsOpen ?? 0, nav: 'escalations' },
+    { label: 'Notices Pending Reply', value: pipeline.noticesPendingReply ?? 0, nav: 'escalations' },
+    { label: 'Deadlines This Week', value: pipeline.deadlinesThisWeek ?? 0, nav: 'escalations' },
+  ];
+
   return (
-    <div className="space-y-6 font-sans text-[#334155] pb-16">
-      {/* Top Banner */}
-      <div className="rounded-xl bg-white text-[#1E293B] p-6 shadow-xs border border-[#E2E8F0] flex flex-col md:flex-row md:items-center justify-between gap-4">
-        <div>
-          <div className="flex items-center space-x-2">
-            <span className="px-2.5 py-0.5 rounded-full bg-blue-50 text-[#2563EB] text-[11px] font-bold uppercase tracking-wider border border-blue-100">
-              Master Control Center
-            </span>
-            <span className="text-xs text-[#22C55E] font-medium flex items-center gap-1.5">
-              <span className="h-2 w-2 rounded-full bg-[#22C55E] animate-pulse"></span>
-              Real-time Sync Active
-            </span>
+    <div className="space-y-6 min-w-0">
+      <div className="crm-card p-3 sm:p-4">
+        <p className="text-[11px] font-bold uppercase tracking-wider text-[#64748B] mb-3">
+          Live Business Pipeline
+        </p>
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5">
+          {pipelineStages.map((s) => (
+            <button
+              key={s.label}
+              onClick={() => onNavigate(s.nav)}
+              className="p-3 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] hover:border-[#3B82F6] hover:bg-[#EFF6FF]/40 text-left transition-colors cursor-pointer"
+            >
+              <p className="text-xl font-bold text-[#1E293B]">{s.value}</p>
+              <p className="text-[11px] font-medium text-[#64748B] mt-0.5 truncate">{s.label}</p>
+            </button>
+          ))}
+        </div>
+      </div>
+      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-4">
+        {countCards.map((c) => {
+          const Icon = c.icon;
+          return (
+            <button
+              key={c.label}
+              onClick={() => onNavigate(c.nav)}
+              className="crm-card p-4 text-left hover:border-[#3B82F6] transition-colors cursor-pointer"
+            >
+              <div className="flex items-center justify-between mb-2">
+                <Icon className="h-4 w-4 text-[#2563EB]" />
+                <ArrowRight className="h-3.5 w-3.5 text-[#94A3B8]" />
+              </div>
+              <p className="text-2xl font-bold text-[#1E293B]">{c.value}</p>
+              <p className="text-xs text-[#64748B] mt-0.5">{c.label}</p>
+            </button>
+          );
+        })}
+      </div>
+
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+        <div className="crm-card p-5">
+          <div className="flex items-center gap-2 text-xs font-semibold text-[#64748B] mb-1">
+            <IndianRupee className="h-4 w-4 text-emerald-600" />
+            <span>Total Received</span>
           </div>
-          <h2 className="text-2xl font-bold text-[#1E293B] tracking-tight mt-1.5">
-            Executive Admin Control Center
-          </h2>
-          <p className="text-xs text-[#64748B] mt-1 max-w-2xl">
-            Governing organization hierarchies, managers, advocates, fee plans, agreements, and live audit trails across Settl Expert.
+          <p className="text-2xl font-bold text-[#1E293B]">{fmtINR(stats.finance.totalReceived)}</p>
+          <p className="text-xs text-[#64748B] mt-1">
+            Of {fmtINR(stats.finance.totalFees)} total fees ({fmtINR(stats.finance.totalPending)} pending)
           </p>
         </div>
-        <div className="flex items-center space-x-2.5 flex-wrap">
-          <button
-            onClick={() => onNavigate('staff-directory')}
-            className="px-4 py-2.5 rounded-xl bg-[#3B82F6] hover:bg-[#2563EB] text-white text-xs font-bold transition-all shadow-xs flex items-center space-x-2 cursor-pointer"
-          >
-            <Users className="h-4 w-4 text-white" />
-            <span>Staff Directory & KYC</span>
-          </button>
-          <button
-            onClick={() => onNavigate('managers')}
-            className="px-4 py-2.5 rounded-xl bg-white hover:bg-[#F8FAFC] text-[#334155] text-xs font-semibold transition-all border border-[#E2E8F0] flex items-center space-x-2 cursor-pointer"
-          >
-            <UserCheck className="h-4 w-4 text-[#64748B]" />
-            <span>Managers</span>
-          </button>
-          <button
-            onClick={() => onNavigate('advocates')}
-            className="px-4 py-2.5 rounded-xl bg-white hover:bg-[#F8FAFC] text-[#334155] text-xs font-semibold transition-all border border-[#E2E8F0] flex items-center space-x-2 cursor-pointer"
-          >
-            <Scale className="h-4 w-4 text-[#64748B]" />
-            <span>Advocates</span>
-          </button>
+
+        <button
+          onClick={() => onNavigate('verification')}
+          className="crm-card p-5 text-left hover:border-[#3B82F6] transition-colors cursor-pointer"
+        >
+          <div className="flex items-center gap-2 text-xs font-semibold text-[#64748B] mb-1">
+            <AlertCircle className="h-4 w-4 text-amber-600" />
+            <span>Pending Verification</span>
+          </div>
+          <p className="text-2xl font-bold text-[#1E293B]">
+            {stats.finance.pendingVerificationCount} ({fmtINR(stats.finance.pendingVerificationAmt)})
+          </p>
+          <p className="text-xs text-[#2563EB] mt-1 font-medium">Review verification queue →</p>
+        </button>
+
+        <div className="crm-card p-5">
+          <div className="flex items-center gap-2 text-xs font-semibold text-[#64748B] mb-1">
+            <Clock className="h-4 w-4 text-[#2563EB]" />
+            <span>Today&apos;s Operations</span>
+          </div>
+          <p className="text-sm text-[#334155] mt-2">
+            Follow-ups: <strong>{stats.operations.todayFollowups}</strong> · Tasks:{' '}
+            <strong>{stats.operations.pendingTasks}</strong> · Pending Agreements:{' '}
+            <strong>{stats.operations.pendingAgreements}</strong>
+          </p>
         </div>
       </div>
 
-      {/* 1. Core Summary Metrics */}
-      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3.5">
-        <StatCard
-          title="Managers"
-          value={stats?.counts.totalManagers || 0}
-          icon={UserCheck}
-          color="blue"
-          subtitle="Department heads"
-          onClick={() => onNavigate('managers')}
-        />
-        <StatCard
-          title="Employees"
-          value={stats?.counts.totalEmployees || 0}
-          icon={Users}
-          color="blue"
-          subtitle="Active workforce"
-          onClick={() => onNavigate('employees')}
-        />
-        <StatCard
-          title="Advocates"
-          value={stats?.counts.totalAdvocates || 0}
-          icon={Scale}
-          color="blue"
-          subtitle="Legal counsels"
-          onClick={() => onNavigate('advocates')}
-        />
-        <StatCard
-          title="Leads"
-          value={stats?.counts.totalLeads || 0}
-          icon={Layers}
-          color="amber"
-          subtitle="Pipelines"
-          onClick={() => onNavigate('leads')}
-        />
-        <StatCard
-          title="Clients"
-          value={stats?.counts.totalClients || 0}
-          icon={CheckCircle2}
-          color="emerald"
-          subtitle="Retained cases"
-          onClick={() => onNavigate('clients')}
-        />
-        <StatCard
-          title="Agreements"
-          value={stats?.counts.totalAgreements || 0}
-          icon={FileSignature}
-          color="blue"
-          subtitle="Active contracts"
-          onClick={() => onNavigate('agreements')}
-        />
-      </div>
-
-      {/* 2. Finance & Operations Highlights */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
-        {/* Finance Snapshot */}
-        <div className="lg:col-span-2 rounded-2xl bg-white border border-slate-200/80 p-6 shadow-xs space-y-4">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center space-x-2.5">
-              <div className="p-2 rounded-xl bg-emerald-50 text-emerald-600 border border-emerald-100">
-                <DollarSign className="h-5 w-5" />
-              </div>
-              <div>
-                <h3 className="text-base font-black text-slate-900 tracking-tight">Finance Highlights</h3>
-                <p className="text-xs text-slate-500">Total fees, verified collections, and pending reconciliations</p>
-              </div>
-            </div>
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <div className="crm-card p-5">
+          <div className="flex items-center justify-between mb-4">
+            <h3 className="text-sm font-bold text-[#1E293B]">Manager Overview</h3>
             <button
-              onClick={() => onNavigate('payments')}
-              className="text-xs font-bold text-blue-600 hover:text-blue-700 flex items-center space-x-1 cursor-pointer"
+              onClick={() => onNavigate('managers')}
+              className="text-xs font-semibold text-[#2563EB] hover:underline cursor-pointer"
             >
-              <span>View Payments</span>
-              <ArrowUpRight className="h-3.5 w-3.5" />
+              View All
             </button>
           </div>
-
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3.5 pt-1">
-            <div className="p-4 rounded-xl bg-slate-50 border border-slate-200/80">
-              <span className="text-[11px] font-bold text-slate-500 uppercase tracking-tight block">Total Agreement Fees</span>
-              <span className="text-lg font-black text-slate-900 mt-1 block">
-                {formatCurrency(stats?.finance.totalFees || 0)}
-              </span>
-            </div>
-            <div className="p-4 rounded-xl bg-emerald-50/50 border border-emerald-200/80">
-              <span className="text-[11px] font-bold text-emerald-700 uppercase tracking-tight block">Total Received</span>
-              <span className="text-lg font-black text-emerald-700 mt-1 block">
-                {formatCurrency(stats?.finance.totalReceived || 0)}
-              </span>
-            </div>
-            <div className="p-4 rounded-xl bg-slate-50 border border-slate-200/80">
-              <span className="text-[11px] font-bold text-slate-500 uppercase tracking-tight block">Total Pending Dues</span>
-              <span className="text-lg font-black text-amber-600 mt-1 block">
-                {formatCurrency(stats?.finance.totalPending || 0)}
-              </span>
-            </div>
-            <div className="p-4 rounded-xl bg-amber-50/60 border border-amber-200/80">
-              <span className="text-[11px] font-bold text-amber-800 uppercase tracking-tight block">Pending Verification</span>
-              <span className="text-lg font-black text-amber-700 mt-1 block">
-                {stats?.finance.pendingVerificationCount || 0} ({formatCurrency(stats?.finance.pendingVerificationAmt || 0)})
-              </span>
-            </div>
-          </div>
-        </div>
-
-        {/* Operations Snapshot */}
-        <div className="rounded-2xl bg-white border border-slate-200/80 p-6 shadow-xs space-y-4">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center space-x-2.5">
-              <div className="p-2 rounded-xl bg-blue-50 text-blue-600 border border-blue-100">
-                <Clock className="h-5 w-5" />
-              </div>
-              <div>
-                <h3 className="text-base font-black text-slate-900 tracking-tight">Operations</h3>
-                <p className="text-xs text-slate-500">Daily follow-ups & tasks</p>
-              </div>
-            </div>
-            <button
-              onClick={() => onNavigate('tasks')}
-              className="text-xs font-bold text-blue-600 hover:text-blue-700 cursor-pointer"
-            >
-              Tasks
-            </button>
-          </div>
-
-          <div className="space-y-2.5 pt-1">
-            <div className="flex items-center justify-between p-3 rounded-xl bg-slate-50 border border-slate-200/80">
-              <span className="text-xs font-semibold text-slate-700 flex items-center space-x-2">
-                <Calendar className="h-4 w-4 text-blue-600" />
-                <span>Today's Follow-ups</span>
-              </span>
-              <span className="text-xs font-bold px-2.5 py-0.5 rounded-full bg-blue-100 text-blue-800">
-                {stats?.operations.todayFollowups || 0}
-              </span>
-            </div>
-
-            <div className="flex items-center justify-between p-3 rounded-xl bg-slate-50 border border-slate-200/80">
-              <span className="text-xs font-semibold text-slate-700 flex items-center space-x-2">
-                <CheckCircle2 className="h-4 w-4 text-amber-600" />
-                <span>Pending Tasks</span>
-              </span>
-              <span className="text-xs font-bold px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-800">
-                {stats?.operations.pendingTasks || 0}
-              </span>
-            </div>
-
-            <div className="flex items-center justify-between p-3 rounded-xl bg-slate-50 border border-slate-200/80">
-              <span className="text-xs font-semibold text-slate-700 flex items-center space-x-2">
-                <FileSignature className="h-4 w-4 text-purple-600" />
-                <span>Pending Agreements</span>
-              </span>
-              <span className="text-xs font-bold px-2.5 py-0.5 rounded-full bg-purple-100 text-purple-800">
-                {stats?.operations.pendingAgreements || 0}
-              </span>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      {/* 3. Manager Overview Table */}
-      <div className="rounded-2xl bg-white border border-slate-200/80 shadow-xs overflow-hidden">
-        <div className="p-6 border-b border-slate-100 flex items-center justify-between">
-          <div>
-            <h3 className="text-base font-black text-slate-900 tracking-tight">Manager Overview</h3>
-            <p className="text-xs text-slate-500">Department leaders, staffing, and active portfolios</p>
-          </div>
-          <button
-            onClick={() => onNavigate('managers')}
-            className="text-xs font-bold text-blue-600 hover:text-blue-700 flex items-center space-x-1 cursor-pointer"
-          >
-            <span>All Managers ({stats?.managerOverview?.length || 0})</span>
-            <ArrowRight className="h-3.5 w-3.5" />
-          </button>
-        </div>
-
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-xs">
-            <thead className="bg-slate-50 text-slate-500 uppercase text-[10px] font-bold tracking-wider border-b border-slate-200">
-              <tr>
-                <th className="py-3 px-4">Manager</th>
-                <th className="py-3 px-4">Manager Type</th>
-                <th className="py-3 px-4">Department</th>
-                <th className="py-3 px-4 text-center">Employees</th>
-                <th className="py-3 px-4 text-center">Leads</th>
-                <th className="py-3 px-4 text-center">Clients</th>
-                <th className="py-3 px-4">Status</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100 text-slate-700">
-              {stats?.managerOverview && stats.managerOverview.length > 0 ? (
-                stats.managerOverview.map((mgr) => (
-                  <tr key={mgr.id} className="hover:bg-slate-50/80 transition-colors">
-                    <td className="py-3.5 px-4">
-                      <div className="flex items-center space-x-3">
-                        <div className="h-8 w-8 rounded-xl bg-blue-100 text-blue-700 font-bold flex items-center justify-center text-xs overflow-hidden shrink-0">
-                          {mgr.profile_image ? (
-                            <img src={mgr.profile_image} alt={mgr.name} className="h-full w-full object-cover" />
-                          ) : (
-                            mgr.name.charAt(0)
-                          )}
-                        </div>
-                        <div>
-                          <p className="font-bold text-slate-900">{mgr.name}</p>
-                          <span className="text-[10px] text-slate-400 font-mono">{mgr.emp_or_mgr_id}</span>
-                        </div>
-                      </div>
-                    </td>
-                    <td className="py-3.5 px-4 font-semibold text-slate-700">
-                      <span className="px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-700 text-[11px] font-bold">
-                        {mgr.manager_type}
-                      </span>
-                    </td>
-                    <td className="py-3.5 px-4 text-slate-600 font-medium">{mgr.department_name}</td>
-                    <td className="py-3.5 px-4 text-center font-bold text-slate-900">{mgr.employee_count}</td>
-                    <td className="py-3.5 px-4 text-center font-bold text-slate-600">{mgr.lead_count}</td>
-                    <td className="py-3.5 px-4 text-center font-bold text-emerald-600">{mgr.client_count}</td>
-                    <td className="py-3.5 px-4">
-                      <Badge status={mgr.status} />
+          <div className="overflow-x-auto">
+            <table className="w-full text-xs">
+              <thead>
+                <tr className="border-b border-[#E2E8F0] text-[#64748B] text-left">
+                  <th className="py-2 pr-3">Manager</th>
+                  <th className="py-2 pr-3">Department</th>
+                  <th className="py-2 pr-3">Team</th>
+                  <th className="py-2 pr-3">Leads</th>
+                  <th className="py-2">Clients</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[#F1F5F9]">
+                {(stats.managerOverview || []).map((m) => (
+                  <tr key={m.id}>
+                    <td className="py-2.5 pr-3 font-medium text-[#1E293B]">{m.name}</td>
+                    <td className="py-2.5 pr-3 text-[#64748B]">{m.department_name || '-'}</td>
+                    <td className="py-2.5 pr-3">{m.employee_count}</td>
+                    <td className="py-2.5 pr-3">{m.lead_count}</td>
+                    <td className="py-2.5">{m.client_count}</td>
+                  </tr>
+                ))}
+                {(!stats.managerOverview || stats.managerOverview.length === 0) && (
+                  <tr>
+                    <td colSpan={5} className="py-4 text-center text-[#94A3B8]">
+                      No managers found
                     </td>
                   </tr>
-                ))
-              ) : (
+                )}
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <div className="crm-card p-5">
+          <div className="flex items-center justify-between mb-4">
+            <h3 className="text-sm font-bold text-[#1E293B]">Recent Payments</h3>
+            <button
+              onClick={() => onNavigate('payments')}
+              className="text-xs font-semibold text-[#2563EB] hover:underline cursor-pointer"
+            >
+              View All
+            </button>
+          </div>
+          <div className="overflow-x-auto">
+            <table className="w-full text-xs">
+              <thead>
+                <tr className="border-b border-[#E2E8F0] text-[#64748B] text-left">
+                  <th className="py-2 pr-3">Receipt</th>
+                  <th className="py-2 pr-3">Client</th>
+                  <th className="py-2 pr-3">Amount</th>
+                  <th className="py-2">Status</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[#F1F5F9]">
+                {(stats.recentPayments || []).map((p) => (
+                  <tr key={p.id}>
+                    <td className="py-2.5 pr-3 font-mono text-[#1E293B]">{p.receipt_number}</td>
+                    <td className="py-2.5 pr-3">{p.client_name || '-'}</td>
+                    <td className="py-2.5 pr-3 font-semibold">{fmtINR(p.amount)}</td>
+                    <td className="py-2.5">
+                      <span
+                        className={`px-2 py-0.5 rounded-full text-[10px] font-semibold capitalize ${
+                          p.status === 'verified'
+                            ? 'bg-emerald-50 text-emerald-700'
+                            : p.status === 'rejected'
+                            ? 'bg-red-50 text-red-700'
+                            : 'bg-amber-50 text-amber-700'
+                        }`}
+                      >
+                        {p.status}
+                      </span>
+                    </td>
+                  </tr>
+                ))}
+                {(!stats.recentPayments || stats.recentPayments.length === 0) && (
+                  <tr>
+                    <td colSpan={4} className="py-4 text-center text-[#94A3B8]">
+                      No recent payments
+                    </td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <div className="crm-card p-5">
+        <div className="flex items-center justify-between mb-4">
+          <h3 className="text-sm font-bold text-[#1E293B]">Recent Activity (IST)</h3>
+          <button
+            onClick={() => onNavigate('audit')}
+            className="text-xs font-semibold text-[#2563EB] hover:underline cursor-pointer"
+          >
+            View Audit Logs
+          </button>
+        </div>
+        <div className="overflow-x-auto">
+          <table className="w-full text-xs">
+            <thead>
+              <tr className="border-b border-[#E2E8F0] text-[#64748B] text-left">
+                <th className="py-2 pr-3">Time (IST)</th>
+                <th className="py-2 pr-3">User</th>
+                <th className="py-2 pr-3">Module</th>
+                <th className="py-2">Action</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-[#F1F5F9]">
+              {(stats.recentActivity || []).map((a) => (
+                <tr key={a.id}>
+                  <td className="py-2.5 pr-3 text-[#64748B] whitespace-nowrap">{formatIST(a.created_at)}</td>
+                  <td className="py-2.5 pr-3 font-medium text-[#1E293B]">{a.user_name || '-'}</td>
+                  <td className="py-2.5 pr-3">{a.module}</td>
+                  <td className="py-2.5">{a.action}</td>
+                </tr>
+              ))}
+              {(!stats.recentActivity || stats.recentActivity.length === 0) && (
                 <tr>
-                  <td colSpan={7} className="py-8 text-center text-slate-400 font-medium">
-                    No managers recorded yet. Click "Create Manager" to add one.
+                  <td colSpan={4} className="py-4 text-center text-[#94A3B8]">
+                    No recent activity
                   </td>
                 </tr>
               )}
             </tbody>
           </table>
-        </div>
-      </div>
-
-      {/* 4. Feeds Grid: Recent Leads, Recent Clients, Recent Payments, Recent Activity */}
-      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-5">
-        {/* Recent Leads */}
-        <div className="rounded-2xl bg-white border border-slate-200/80 p-5 shadow-xs space-y-3 flex flex-col justify-between">
-          <div>
-            <div className="flex items-center justify-between pb-2.5 border-b border-slate-100">
-              <span className="text-xs font-bold uppercase tracking-wider text-slate-700">Recent Leads</span>
-              <button onClick={() => onNavigate('leads')} className="text-[11px] text-blue-600 hover:underline font-bold">
-                View All
-              </button>
-            </div>
-            <div className="mt-3 space-y-2">
-              {stats?.recentLeads && stats.recentLeads.length > 0 ? (
-                stats.recentLeads.map((l) => (
-                  <div key={l.id} className="p-2.5 rounded-xl bg-slate-50 border border-slate-200/70 text-left">
-                    <div className="flex items-center justify-between">
-                      <p className="text-xs font-bold text-slate-900">{l.name}</p>
-                      <Badge status={l.status} size="sm" />
-                    </div>
-                    <p className="text-[11px] text-slate-500 mt-1">
-                      {l.bank_name} • {formatCurrency(l.loan_amount)}
-                    </p>
-                  </div>
-                ))
-              ) : (
-                <p className="text-xs text-slate-400 py-4 text-center">No leads available</p>
-              )}
-            </div>
-          </div>
-        </div>
-
-        {/* Recent Clients */}
-        <div className="rounded-2xl bg-white border border-slate-200/80 p-5 shadow-xs space-y-3 flex flex-col justify-between">
-          <div>
-            <div className="flex items-center justify-between pb-2.5 border-b border-slate-100">
-              <span className="text-xs font-bold uppercase tracking-wider text-slate-700">Recent Clients</span>
-              <button onClick={() => onNavigate('clients')} className="text-[11px] text-blue-600 hover:underline font-bold">
-                View All
-              </button>
-            </div>
-            <div className="mt-3 space-y-2">
-              {stats?.recentClients && stats.recentClients.length > 0 ? (
-                stats.recentClients.map((c) => (
-                  <div key={c.id} className="p-2.5 rounded-xl bg-slate-50 border border-slate-200/70 text-left">
-                    <div className="flex items-center justify-between">
-                      <p className="text-xs font-bold text-slate-900">{c.name}</p>
-                      <span className="text-[10px] font-mono text-slate-400 font-bold">{c.client_number}</span>
-                    </div>
-                    <p className="text-[11px] text-slate-500 mt-1">
-                      Target: {formatCurrency(c.settlement_target)} • {c.fee_plan_name || 'Standard'}
-                    </p>
-                  </div>
-                ))
-              ) : (
-                <p className="text-xs text-slate-400 py-4 text-center">No clients available</p>
-              )}
-            </div>
-          </div>
-        </div>
-
-        {/* Recent Payments */}
-        <div className="rounded-2xl bg-white border border-slate-200/80 p-5 shadow-xs space-y-3 flex flex-col justify-between">
-          <div>
-            <div className="flex items-center justify-between pb-2.5 border-b border-slate-100">
-              <span className="text-xs font-bold uppercase tracking-wider text-slate-700">Recent Payments</span>
-              <button onClick={() => onNavigate('payments')} className="text-[11px] text-blue-600 hover:underline font-bold">
-                View All
-              </button>
-            </div>
-            <div className="mt-3 space-y-2">
-              {stats?.recentPayments && stats.recentPayments.length > 0 ? (
-                stats.recentPayments.map((p) => (
-                  <div key={p.id} className="p-2.5 rounded-xl bg-slate-50 border border-slate-200/70 text-left">
-                    <div className="flex items-center justify-between">
-                      <span className="text-xs font-bold text-emerald-600">{formatCurrency(p.amount)}</span>
-                      <Badge status={p.status} size="sm" />
-                    </div>
-                    <p className="text-[11px] text-slate-700 font-medium mt-0.5">{p.client_name}</p>
-                    <p className="text-[10px] text-slate-400 font-mono mt-0.5">{p.receipt_number}</p>
-                  </div>
-                ))
-              ) : (
-                <p className="text-xs text-slate-400 py-4 text-center">No payments recorded</p>
-              )}
-            </div>
-          </div>
-        </div>
-
-        {/* Recent Audit Activity */}
-        <div className="rounded-2xl bg-white border border-slate-200/80 p-5 shadow-xs space-y-3 flex flex-col justify-between">
-          <div>
-            <div className="flex items-center justify-between pb-2.5 border-b border-slate-100">
-              <span className="text-xs font-bold uppercase tracking-wider text-slate-700">Audit Stream</span>
-              <button onClick={() => onNavigate('audit')} className="text-[11px] text-blue-600 hover:underline font-bold">
-                All Logs
-              </button>
-            </div>
-            <div className="mt-3 space-y-2">
-              {stats?.recentActivity && stats.recentActivity.length > 0 ? (
-                stats.recentActivity.slice(0, 4).map((a) => (
-                  <div key={a.id} className="p-2.5 rounded-xl bg-slate-50 border border-slate-200/70 text-left">
-                    <div className="flex items-center justify-between">
-                      <span className="text-xs font-bold text-slate-800">{a.action}</span>
-                      <span className="text-[10px] text-slate-400">{new Date(a.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
-                    </div>
-                    <p className="text-[11px] text-slate-500 mt-0.5 truncate">{a.user_name} • {a.module}</p>
-                  </div>
-                ))
-              ) : (
-                <p className="text-xs text-slate-400 py-4 text-center">No activity logged</p>
-              )}
-            </div>
-          </div>
         </div>
       </div>
     </div>

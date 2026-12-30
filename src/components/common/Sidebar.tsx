@@ -1,30 +1,9 @@
-import React, { useState } from 'react';
+import React from 'react';
 import {
-  LayoutDashboard,
-  Building2,
-  Users,
-  UserCheck,
-  ShieldCheck,
-  Briefcase,
-  Layers,
-  Scale,
-  DollarSign,
-  FileText,
-  CreditCard,
-  CheckCircle,
-  Activity,
-  Settings,
-  FolderOpen,
-  Calendar,
-  AlertTriangle,
-  FileCheck2,
-  PieChart,
-  ChevronDown,
-  ChevronRight,
-  ShieldAlert,
-  WalletCards,
-  FileSignature,
-  FileSpreadsheet
+  LayoutDashboard, Users, UserCheck, Building2, Layers, ShieldCheck, KeyRound,
+  Scale, CreditCard, CheckCircle2, Wallet, PhoneCall, Upload, Briefcase,
+  FileText, ClipboardList, CheckSquare, Calendar, FolderOpen, AlertTriangle,
+  BarChart3, History, Settings, ChevronLeft, ChevronRight
 } from 'lucide-react';
 
 interface SidebarProps {
@@ -34,17 +13,58 @@ interface SidebarProps {
   onToggleCollapse: () => void;
 }
 
-interface NavGroup {
-  id: string;
-  label: string;
-  icon: React.ElementType;
-  children?: Array<{
-    id: string;
-    label: string;
-    icon?: React.ElementType;
-    badge?: string;
-  }>;
-}
+const NAV_GROUPS = [
+  {
+    label: 'Overview',
+    items: [
+      { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
+      { id: 'reports', label: 'Reports', icon: BarChart3 },
+    ],
+  },
+  {
+    label: 'CRM Pipeline',
+    items: [
+      { id: 'leads', label: 'Leads', icon: PhoneCall },
+      { id: 'lead-import-distribution', label: 'Lead Import & Dist.', icon: Upload },
+      { id: 'clients', label: 'Clients', icon: Briefcase },
+      { id: 'agreements', label: 'Agreements', icon: FileText },
+      { id: 'onboarding-form', label: 'Onboarding Form', icon: ClipboardList },
+    ],
+  },
+  {
+    label: 'Finance',
+    items: [
+      { id: 'payments', label: 'All Payments', icon: CreditCard },
+      { id: 'verification', label: 'Verification Queue', icon: CheckCircle2 },
+      { id: 'collections', label: 'Collections', icon: Wallet },
+      { id: 'fee-plans', label: 'Fee Plans', icon: FileText },
+    ],
+  },
+  {
+    label: 'Organization',
+    items: [
+      { id: 'staff-directory', label: 'Staff Directory', icon: Users },
+      { id: 'managers', label: 'Managers', icon: UserCheck },
+      { id: 'employees', label: 'Employees', icon: Users },
+      { id: 'advocates', label: 'Advocates', icon: Scale },
+      { id: 'departments', label: 'Departments', icon: Building2 },
+      { id: 'teams', label: 'Teams', icon: Layers },
+      { id: 'manager-types', label: 'Manager Types', icon: ShieldCheck },
+      { id: 'roles-permissions', label: 'Roles & Permissions', icon: KeyRound },
+    ],
+  },
+  {
+    label: 'Operations & System',
+    items: [
+      { id: 'tasks', label: 'Tasks', icon: CheckSquare },
+      { id: 'follow-ups', label: 'Follow-Ups', icon: Calendar },
+      { id: 'documents', label: 'Documents', icon: FolderOpen },
+      { id: 'escalations', label: 'Escalations', icon: AlertTriangle },
+      { id: 'audit', label: 'Audit Logs', icon: History },
+      { id: 'settings', label: 'Settings', icon: Settings },
+    ],
+  },
+];
 
 export const Sidebar: React.FC<SidebarProps> = ({
   currentSection,
@@ -52,214 +72,65 @@ export const Sidebar: React.FC<SidebarProps> = ({
   collapsed,
   onToggleCollapse,
 }) => {
-  const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({
-    organization: true,
-    crm: true,
-    advocates: true,
-    finance: true,
-    operations: true,
-  });
-
-  const toggleGroup = (groupId: string) => {
-    setOpenGroups((prev) => ({ ...prev, [groupId]: !prev[groupId] }));
-  };
-
-  const navGroups: NavGroup[] = [
-    {
-      id: 'dashboard',
-      label: 'Dashboard',
-      icon: LayoutDashboard,
-    },
-    {
-      id: 'organization',
-      label: 'Organization',
-      icon: Building2,
-      children: [
-        { id: 'staff-directory', label: 'Staff Directory & KYC', icon: Users },
-        { id: 'managers', label: 'Managers', icon: UserCheck },
-        { id: 'employees', label: 'Employees', icon: Users },
-        { id: 'departments', label: 'Departments', icon: Building2 },
-        { id: 'teams', label: 'Teams', icon: Layers },
-        { id: 'manager-types', label: 'Manager Types', icon: Briefcase },
-        { id: 'roles-permissions', label: 'Roles & Permissions', icon: ShieldCheck },
-      ],
-    },
-    {
-      id: 'crm',
-      label: 'CRM Management',
-      icon: Briefcase,
-      children: [
-        { id: 'leads', label: 'Leads', icon: Layers },
-        { id: 'lead-import-distribution', label: 'Lead Import & Distribution', icon: FileSpreadsheet },
-        { id: 'clients', label: 'Clients', icon: Users },
-        { id: 'agreements', label: 'Agreements', icon: FileSignature },
-      ],
-    },
-    {
-      id: 'advocates-group',
-      label: 'Advocates',
-      icon: Scale,
-      children: [
-        { id: 'advocates', label: 'Advocates Directory', icon: Scale },
-      ],
-    },
-    {
-      id: 'finance',
-      label: 'Finance & Accounts',
-      icon: DollarSign,
-      children: [
-        { id: 'payments', label: 'Payments', icon: CreditCard },
-        { id: 'fee-plans', label: 'Fee Plans', icon: WalletCards },
-      ],
-    },
-    {
-      id: 'operations',
-      label: 'Operations & Legal',
-      icon: CheckCircle,
-      children: [
-        { id: 'tasks', label: 'Tasks', icon: CheckCircle },
-        { id: 'follow-ups', label: 'Follow-ups', icon: Calendar },
-        { id: 'documents', label: 'Documents', icon: FolderOpen },
-        { id: 'escalations', label: 'Escalations', icon: AlertTriangle },
-      ],
-    },
-    {
-      id: 'reports',
-      label: 'Reports',
-      icon: PieChart,
-    },
-    {
-      id: 'audit',
-      label: 'Activity / Audit',
-      icon: Activity,
-    },
-    {
-      id: 'settings',
-      label: 'Settings',
-      icon: Settings,
-    },
-  ];
-
   return (
     <aside
-      className={`fixed top-0 left-0 z-[500] h-screen bg-[#1E293B] border-r border-[#334155] transition-all duration-300 flex flex-col font-sans ${collapsed ? 'w-20' : 'w-72'
-        }`}
+      className={`fixed top-0 left-0 h-screen bg-white border-r border-[#E2E8F0] z-30 flex flex-col transition-all duration-300 ${
+        collapsed ? 'w-16 sm:w-20' : 'w-64 lg:w-72'
+      }`}
     >
-      {/* Brand Header */}
-      <div className="h-20 flex items-center px-5 border-b border-[#334155] cursor-pointer" onClick={() => onNavigate('dashboard')}>
-        {!collapsed ? (
-          <div className="bg-white px-3 py-1.5 rounded-xl shadow-xs inline-flex items-center">
-            <img
-              src="/logo.png"
-              alt="SettleXpert"
-              className="h-8 max-h-8 w-auto max-w-[190px] object-contain"
-            />
-          </div>
-        ) : (
-          <div className="bg-white p-1.5 rounded-xl shadow-xs mx-auto">
-            <img
-              src="/logo.png"
-              alt="SettleXpert"
-              className="h-7 w-7 object-contain"
-            />
+      <div className="h-16 px-4 flex items-center justify-between border-b border-[#E2E8F0] shrink-0">
+        {!collapsed && (
+          <div className="flex items-center gap-2.5">
+            <div className="h-8 w-8 rounded-lg bg-[#2563EB] text-white flex items-center justify-center font-bold text-sm">
+              SX
+            </div>
+            <div>
+              <p className="text-sm font-bold text-[#1E293B] leading-tight">SettleXpert</p>
+              <p className="text-[10px] text-[#64748B] font-medium">Admin Control Center</p>
+            </div>
           </div>
         )}
+        <button
+          onClick={onToggleCollapse}
+          className="p-1.5 rounded-lg hover:bg-[#F1F5F9] text-[#64748B] cursor-pointer ml-auto"
+          title={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+        >
+          {collapsed ? <ChevronRight className="h-4 w-4" /> : <ChevronLeft className="h-4 w-4" />}
+        </button>
       </div>
 
-      {/* Navigation Links */}
-      <nav className="flex-1 overflow-y-auto px-3 py-3 space-y-1 scrollbar-thin text-xs font-semibold">
-        {navGroups.map((group) => {
-          const GroupIcon = group.icon;
-          const hasChildren = group.children && group.children.length > 0;
-          const isChildActive = hasChildren && group.children?.some((c) => c.id === currentSection);
-          const isGroupActive = group.id === currentSection || isChildActive;
-          const isOpen = openGroups[group.id];
-
-          if (!hasChildren) {
-            return (
-              <button
-                key={group.id}
-                onClick={() => onNavigate(group.id)}
-                className={`w-full flex items-center space-x-3 px-3.5 py-2.5 rounded-xl transition-all text-left ${currentSection === group.id
-                  ? 'bg-[#3B82F6] text-white shadow-sm'
-                  : 'text-slate-300 hover:bg-[#334155] hover:text-white'
-                  }`}
-              >
-                <GroupIcon className={`h-4 w-4 shrink-0 ${currentSection === group.id ? 'text-white' : 'text-slate-400'}`} />
-                {!collapsed && <span>{group.label}</span>}
-              </button>
-            );
-          }
-
-          return (
-            <div key={group.id} className="space-y-0.5">
-              <button
-                onClick={() => toggleGroup(group.id)}
-                className={`w-full flex items-center justify-between px-3.5 py-2 rounded-xl transition-all text-left ${isChildActive
-                  ? 'bg-[#334155] text-white'
-                  : 'text-slate-300 hover:bg-[#334155] hover:text-white'
-                  }`}
-              >
-                <div className="flex items-center space-x-3">
-                  <GroupIcon className={`h-4 w-4 shrink-0 ${isChildActive ? 'text-[#3B82F6]' : 'text-slate-400'}`} />
-                  {!collapsed && <span>{group.label}</span>}
-                </div>
-                {!collapsed && (
-                  <div>
-                    {isOpen ? (
-                      <ChevronDown className="h-3.5 w-3.5 opacity-70" />
-                    ) : (
-                      <ChevronRight className="h-3.5 w-3.5 opacity-70" />
-                    )}
-                  </div>
-                )}
-              </button>
-
-              {!collapsed && isOpen && group.children && (
-                <div className="pl-8 pr-1 py-1 space-y-1 border-l border-[#334155] ml-4">
-                  {group.children.map((child) => {
-                    const ChildIcon = child.icon;
-                    const isActive = currentSection === child.id;
-                    return (
-                      <button
-                        key={child.id}
-                        onClick={() => onNavigate(child.id)}
-                        className={`w-full flex items-center justify-between px-3 py-1.5 rounded-lg text-[11px] font-medium transition-colors text-left ${isActive
-                          ? 'bg-[#3B82F6] text-white font-bold shadow-xs'
-                          : 'text-slate-400 hover:text-white hover:bg-[#334155]'
-                          }`}
-                      >
-                        <div className="flex items-center space-x-2">
-                          {ChildIcon && <ChildIcon className="h-3.5 w-3.5" />}
-                          <span>{child.label}</span>
-                        </div>
-                        {child.badge && (
-                          <span className="text-[9px] bg-blue-500/20 text-blue-200 font-bold px-1.5 py-0.2 rounded">
-                            {child.badge}
-                          </span>
-                        )}
-                      </button>
-                    );
-                  })}
-                </div>
-              )}
+      <nav className="flex-1 overflow-y-auto p-3 space-y-5">
+        {NAV_GROUPS.map((group) => (
+          <div key={group.label}>
+            {!collapsed && (
+              <p className="px-3 mb-1.5 text-[10px] font-bold uppercase tracking-wider text-[#94A3B8]">
+                {group.label}
+              </p>
+            )}
+            <div className="space-y-0.5">
+              {group.items.map((item) => {
+                const Icon = item.icon;
+                const active = currentSection === item.id;
+                return (
+                  <button
+                    key={item.id}
+                    onClick={() => onNavigate(item.id)}
+                    title={collapsed ? item.label : undefined}
+                    className={`w-full flex items-center ${collapsed ? 'justify-center px-2' : 'gap-3 px-3'} py-2 rounded-xl text-xs font-medium transition-colors cursor-pointer ${
+                      active
+                        ? 'bg-[#EFF6FF] text-[#2563EB] font-semibold'
+                        : 'text-[#475569] hover:bg-[#F8FAFC] hover:text-[#1E293B]'
+                    }`}
+                  >
+                    <Icon className={`h-4 w-4 shrink-0 ${active ? 'text-[#2563EB]' : 'text-[#64748B]'}`} />
+                    {!collapsed && <span className="truncate">{item.label}</span>}
+                  </button>
+                );
+              })}
             </div>
-          );
-        })}
-      </nav>
-
-      {/* Footer / System Status */}
-      {!collapsed && (
-        <div className="p-3 border-t border-[#334155] bg-[#1E293B]">
-          <div className="flex items-center justify-between text-xs text-slate-300 font-semibold">
-            <span className="flex items-center space-x-1.5">
-              <span className="h-2 w-2 rounded-full bg-[#22C55E]" />
-              <span>Admin Active</span>
-            </span>
-            <span className="text-[10px] font-mono text-slate-400">v1.0.0</span>
           </div>
-        </div>
-      )}
+        ))}
+      </nav>
     </aside>
   );
 };

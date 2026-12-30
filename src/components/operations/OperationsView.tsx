@@ -1,516 +1,286 @@
-import React, { useState, useEffect } from 'react';
-import {
-  CheckCircle2,
-  Clock,
-  Calendar,
-  AlertTriangle,
-  FolderOpen,
-  Plus,
-  UserCheck,
-  Phone,
-  RefreshCw,
-  Search,
-  Filter
-} from 'lucide-react';
+import React, { useEffect, useState } from 'react';
 import { api } from '../../services/api';
-import { TaskItem, User } from '../../types';
-import { Modal } from '../common/Modal';
-import { Badge } from '../common/Badge';
+import { TaskItem } from '../../types';
+import { LeadsView } from '../crm/LeadsView';
+import { Plus, X, Trash2, ExternalLink } from 'lucide-react';
 
 interface OperationsViewProps {
   initialTab?: 'tasks' | 'follow-ups' | 'documents' | 'escalations';
 }
 
 export const OperationsView: React.FC<OperationsViewProps> = ({ initialTab = 'tasks' }) => {
+  const [tab, setTab] = useState<'tasks' | 'follow-ups' | 'documents' | 'escalations'>(initialTab);
   const [tasks, setTasks] = useState<TaskItem[]>([]);
-  const [employees, setEmployees] = useState<User[]>([]);
-  const [followUps, setFollowUps] = useState<any[]>([]);
+  const [docs, setDocs] = useState<any[]>([]);
+  const [complaints, setComplaints] = useState<any[]>([]);
+  const [clients, setClients] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
-  const [loadingFollowUps, setLoadingFollowUps] = useState(false);
-  const [activeTab, setActiveTab] = useState<'tasks' | 'follow-ups' | 'documents' | 'escalations'>(initialTab);
-  const [followUpFilter, setFollowUpFilter] = useState<'all' | 'today' | 'tomorrow' | 'overdue' | 'upcoming'>('all');
+  const [showAddTask, setShowAddTask] = useState(false);
+  const [showAddDoc, setShowAddDoc] = useState(false);
+  const [taskForm, setTaskForm] = useState({ title: '', description: '', priority: 'medium', due_date: '' });
+  const [docForm, setDocForm] = useState({ client_id: '', doc_type: 'kyc', title: '', file_url: '' });
+  const [docTypeFilter, setDocTypeFilter] = useState('');
 
-  const [isCreateOpen, setIsCreateOpen] = useState(false);
-  const [formData, setFormData] = useState({
-    title: '',
-    description: '',
-    module: 'Operations',
-    priority: 'medium' as const,
-    due_date: new Date().toISOString().split('T')[0],
-    assigned_to: '',
-  });
+  useEffect(() => {
+    setTab(initialTab);
+  }, [initialTab]);
 
-  const [feedbackMsg, setFeedbackMsg] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
-
-  const fetchTasksData = async () => {
+  const load = async () => {
+    setLoading(true);
     try {
-      setLoading(true);
-      const [taskRes, empRes] = await Promise.all([
-        api.getTasks().catch(() => ({ tasks: [] })),
-        api.getEmployees().catch(() => ({ employees: [] })),
-      ]);
-      setTasks(taskRes?.tasks || []);
-      const emps = empRes?.employees || [];
-      setEmployees(emps);
-      if (emps.length > 0 && !formData.assigned_to) {
-        setFormData((prev) => ({ ...prev, assigned_to: emps[0].id }));
+      if (tab === 'tasks') {
+        const res = await api.getTasks();
+        setTasks(res.tasks || []);
+      } else if (tab === 'documents') {
+        const [dRes, cRes] = await Promise.all([
+          api.getDocuments({ doc_type: docTypeFilter || undefined }),
+          api.getCRMClients(),
+        ]);
+        setDocs(dRes.documents || []);
+        setClients(cRes.clients || []);
+      } else if (tab === 'escalations') {
+        const res = await api.getComplaints();
+        setComplaints(res.complaints || []);
       }
-    } catch (err: any) {
-      console.error('Failed to load operations data', err);
     } finally {
       setLoading(false);
     }
   };
 
-  const fetchFollowUpsData = async (filter: string = followUpFilter) => {
-    try {
-      setLoadingFollowUps(true);
-      const res = await api.getManagerFollowUps({ filter }).catch(() => ({ followUps: [] }));
-      setFollowUps(res?.followUps || []);
-    } catch (err) {
-      console.error('Failed to load follow-ups', err);
-    } finally {
-      setLoadingFollowUps(false);
-    }
-  };
-
   useEffect(() => {
-    if (initialTab) {
-      setActiveTab(initialTab);
-    }
-  }, [initialTab]);
+    if (tab !== 'follow-ups') load();
+  }, [tab, docTypeFilter]);
 
-  useEffect(() => {
-    fetchTasksData();
-  }, []);
-
-  useEffect(() => {
-    if (activeTab === 'follow-ups') {
-      fetchFollowUpsData(followUpFilter);
-    }
-  }, [activeTab, followUpFilter]);
-
-  const handleCreateSubmit = async (e: React.FormEvent) => {
+  const handleCreateTask = async (e: React.FormEvent) => {
     e.preventDefault();
-    try {
-      await api.createTask(formData);
-      setFeedbackMsg({ type: 'success', text: 'Operation task queued successfully!' });
-      setIsCreateOpen(false);
-      setFormData({
-        title: '',
-        description: '',
-        module: 'Operations',
-        priority: 'medium',
-        due_date: new Date().toISOString().split('T')[0],
-        assigned_to: employees[0]?.id || '',
-      });
-      fetchTasksData();
-    } catch (err: any) {
-      setFeedbackMsg({ type: 'error', text: err.message || 'Failed to create task' });
-    }
+    await api.createTask({ ...taskForm, module: tab });
+    setShowAddTask(false);
+    setTaskForm({ title: '', description: '', priority: 'medium', due_date: '' });
+    load();
   };
 
-  const handleToggleStatus = async (taskId: string, currentStatus: string) => {
-    const nextStatus = currentStatus === 'completed' ? 'pending' : 'completed';
-    try {
-      await api.updateTaskStatus(taskId, nextStatus);
-      fetchTasksData();
-    } catch (err: any) {
-      setFeedbackMsg({ type: 'error', text: 'Failed to update task status' });
-    }
+  const handleCreateDoc = async (e: React.FormEvent) => {
+    e.preventDefault();
+    await api.createDocument(docForm);
+    setShowAddDoc(false);
+    setDocForm({ client_id: '', doc_type: 'kyc', title: '', file_url: '' });
+    load();
   };
 
-  // Filter tasks based on tab
-  const displayedTasks = tasks.filter((t) => {
-    if (activeTab === 'documents') {
-      return t.module?.toLowerCase().includes('document') || t.module?.toLowerCase().includes('legal') || t.module === 'Operations';
-    }
-    if (activeTab === 'escalations') {
-      return t.priority === 'urgent' || t.priority === 'high';
-    }
-    return true;
-  });
+  const handleDeleteDoc = async (id: string) => {
+    await api.deleteDocument(id);
+    load();
+  };
+
+  const handleStatus = async (id: string, status: string) => {
+    await api.updateTaskStatus(id, status);
+    load();
+  };
 
   return (
-    <div className="space-y-6 font-sans text-slate-800 pb-16 animate-fade-in">
-      {feedbackMsg && (
-        <div
-          className={`p-4 rounded-xl flex items-center justify-between text-xs font-semibold ${
-            feedbackMsg.type === 'success'
-              ? 'bg-emerald-50 border border-emerald-300 text-emerald-800'
-              : 'bg-rose-50 border border-rose-300 text-rose-800'
-          }`}
-        >
-          <span>{feedbackMsg.text}</span>
-          <button onClick={() => setFeedbackMsg(null)} className="text-slate-500 hover:text-slate-800 font-bold ml-4 cursor-pointer">
-            ✕
+    <div className="space-y-4 min-w-0">
+      <div className="crm-card p-3 flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-2 flex-wrap">
+          {(['tasks', 'follow-ups', 'documents', 'escalations'] as const).map((t) => (
+            <button
+              key={t}
+              onClick={() => setTab(t)}
+              className={`px-3 py-1.5 rounded-xl text-xs font-semibold capitalize cursor-pointer ${
+                tab === t ? 'bg-[#2563EB] text-white' : 'bg-[#F1F5F9] text-[#475569]'
+              }`}
+            >
+              {t === 'escalations' ? 'Complaints & Notices' : t}
+            </button>
+          ))}
+        </div>
+        {tab === 'tasks' && (
+          <button onClick={() => setShowAddTask(true)} className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#2563EB] text-white text-xs font-semibold cursor-pointer">
+            <Plus className="h-3.5 w-3.5" /> Add Task
           </button>
-        </div>
-      )}
-
-      {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <h2 className="text-xl font-black text-slate-900 tracking-tight flex items-center gap-2">
-            <CheckCircle2 className="h-5 w-5 text-blue-600" />
-            <span>Operations & Case Workflow Center</span>
-          </h2>
-          <p className="text-xs text-slate-500 mt-0.5">
-            Admin oversight across operational task queues, client follow-up schedules, and legal escalations.
-          </p>
-        </div>
-        <div className="flex items-center space-x-2">
-          {activeTab === 'follow-ups' ? (
-            <button
-              onClick={() => fetchFollowUpsData(followUpFilter)}
-              className="inline-flex items-center space-x-1.5 px-3.5 py-2 rounded-xl bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-bold transition-all shadow-xs cursor-pointer"
-            >
-              <RefreshCw className={`h-3.5 w-3.5 ${loadingFollowUps ? 'animate-spin text-blue-600' : ''}`} />
-              <span>Refresh</span>
-            </button>
-          ) : (
-            <button
-              onClick={() => setIsCreateOpen(true)}
-              className="inline-flex items-center space-x-2 px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold transition-all shadow-md shadow-blue-600/20 cursor-pointer"
-            >
-              <Plus className="h-4 w-4" />
-              <span>Assign Task</span>
-            </button>
-          )}
-        </div>
-      </div>
-
-      {/* Navigation Tabs */}
-      <div className="flex items-center space-x-2 border-b border-[#E2E8F0] pb-2 overflow-x-auto">
-        <button
-          onClick={() => setActiveTab('tasks')}
-          className={`px-4 py-2 rounded-xl text-xs font-bold transition-colors flex items-center space-x-2 cursor-pointer ${
-            activeTab === 'tasks'
-              ? 'bg-[#EFF6FF] text-[#2563EB] border border-blue-200/80 shadow-xs'
-              : 'text-[#64748B] hover:bg-[#F8FAFC] hover:text-[#1E293B]'
-          }`}
-        >
-          <CheckCircle2 className="h-3.5 w-3.5" />
-          <span>Tasks ({tasks.length})</span>
-        </button>
-        <button
-          onClick={() => setActiveTab('follow-ups')}
-          className={`px-4 py-2 rounded-xl text-xs font-bold transition-colors flex items-center space-x-2 cursor-pointer ${
-            activeTab === 'follow-ups'
-              ? 'bg-[#EFF6FF] text-[#2563EB] border border-blue-200/80 shadow-xs'
-              : 'text-[#64748B] hover:bg-[#F8FAFC] hover:text-[#1E293B]'
-          }`}
-        >
-          <Calendar className="h-3.5 w-3.5" />
-          <span>Follow-ups Schedule</span>
-        </button>
-        <button
-          onClick={() => setActiveTab('documents')}
-          className={`px-4 py-2 rounded-xl text-xs font-bold transition-colors flex items-center space-x-2 cursor-pointer ${
-            activeTab === 'documents'
-              ? 'bg-[#EFF6FF] text-[#2563EB] border border-blue-200/80 shadow-xs'
-              : 'text-[#64748B] hover:bg-[#F8FAFC] hover:text-[#1E293B]'
-          }`}
-        >
-          <FolderOpen className="h-3.5 w-3.5" />
-          <span>Documents Verification</span>
-        </button>
-        <button
-          onClick={() => setActiveTab('escalations')}
-          className={`px-4 py-2 rounded-xl text-xs font-bold transition-colors flex items-center space-x-2 cursor-pointer ${
-            activeTab === 'escalations'
-              ? 'bg-[#EFF6FF] text-[#2563EB] border border-blue-200/80 shadow-xs'
-              : 'text-[#64748B] hover:bg-[#F8FAFC] hover:text-[#1E293B]'
-          }`}
-        >
-          <AlertTriangle className="h-3.5 w-3.5" />
-          <span>Escalations</span>
-        </button>
-      </div>
-
-      {/* ACTIVE TAB: FOLLOW-UPS SCHEDULE */}
-      {activeTab === 'follow-ups' ? (
-        <div className="space-y-4">
-          {/* Sub-filters for Follow-ups */}
-          <div className="flex items-center space-x-2 overflow-x-auto pb-1 text-xs">
-            <button
-              onClick={() => setFollowUpFilter('all')}
-              className={`px-3.5 py-1.5 rounded-lg font-bold transition-all cursor-pointer ${
-                followUpFilter === 'all'
-                  ? 'bg-blue-600 text-white shadow-xs'
-                  : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-50'
-              }`}
-            >
-              All Schedules ({followUps.length})
-            </button>
-            <button
-              onClick={() => setFollowUpFilter('today')}
-              className={`px-3.5 py-1.5 rounded-lg font-bold transition-all flex items-center space-x-1.5 cursor-pointer ${
-                followUpFilter === 'today'
-                  ? 'bg-emerald-600 text-white shadow-xs'
-                  : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-50'
-              }`}
-            >
-              <Calendar className="h-3.5 w-3.5" />
-              <span>Due Today</span>
-            </button>
-            <button
-              onClick={() => setFollowUpFilter('tomorrow')}
-              className={`px-3.5 py-1.5 rounded-lg font-bold transition-all cursor-pointer ${
-                followUpFilter === 'tomorrow'
-                  ? 'bg-teal-600 text-white shadow-xs'
-                  : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-50'
-              }`}
-            >
-              Tomorrow
-            </button>
-            <button
-              onClick={() => setFollowUpFilter('overdue')}
-              className={`px-3.5 py-1.5 rounded-lg font-bold transition-all flex items-center space-x-1.5 cursor-pointer ${
-                followUpFilter === 'overdue'
-                  ? 'bg-rose-600 text-white shadow-xs'
-                  : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-50'
-              }`}
-            >
-              <AlertTriangle className="h-3.5 w-3.5 text-rose-500" />
-              <span>Overdue SLA</span>
-            </button>
-            <button
-              onClick={() => setFollowUpFilter('upcoming')}
-              className={`px-3.5 py-1.5 rounded-lg font-bold transition-all cursor-pointer ${
-                followUpFilter === 'upcoming'
-                  ? 'bg-indigo-600 text-white shadow-xs'
-                  : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-50'
-              }`}
-            >
-              Upcoming
-            </button>
-          </div>
-
-          {/* Follow-up Cards Grid */}
-          {loadingFollowUps ? (
-            <div className="py-16 text-center text-slate-400 text-xs bg-white rounded-2xl border border-slate-200">
-              Loading follow-up schedules...
-            </div>
-          ) : followUps.length > 0 ? (
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              {followUps.map((f) => (
-                <div
-                  key={f.id}
-                  className="p-5 rounded-2xl bg-white border border-slate-200 hover:border-blue-300 transition-all shadow-xs space-y-3"
-                >
-                  <div className="flex items-start justify-between">
-                    <div>
-                      <div className="flex items-center space-x-2">
-                        <span className="font-mono font-bold text-blue-600 text-xs">{f.lead_number}</span>
-                        <Badge status={f.lead_status || f.final_status} />
-                      </div>
-                      <h4 className="text-sm font-bold text-slate-900 mt-1">{f.lead_name || 'Client Lead'}</h4>
-                      <span className="text-[11px] text-slate-500 font-mono">
-                        {f.lead_phone} {f.lead_city ? `• ${f.lead_city}` : ''}
-                      </span>
-                    </div>
-
-                    <div className="text-right">
-                      <span className="text-[10px] text-slate-400 uppercase block font-bold">Scheduled Next</span>
-                      <span className="text-xs font-bold text-emerald-600 font-mono">
-                        {f.next_follow_up_date ? new Date(f.next_follow_up_date).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }) : 'Immediate'}
-                      </span>
-                    </div>
-                  </div>
-
-                  <div className="p-3 rounded-xl bg-slate-50 border border-slate-100 text-xs text-slate-700 space-y-1">
-                    <div className="flex justify-between text-[11px]">
-                      <span className="text-slate-500">
-                        Call Status: <strong className="text-slate-800">{f.call_status || 'Logged'}</strong>
-                      </span>
-                      <span className="text-blue-600 font-semibold">{f.employee_name || f.user_name || 'Assigned Staff'}</span>
-                    </div>
-                    <p className="text-slate-600 pt-1 border-t border-slate-200 italic">
-                      "{f.remark || 'No remarks recorded.'}"
-                    </p>
-                  </div>
-
-                  <div className="flex justify-between items-center text-[10px] text-slate-400 font-mono pt-1">
-                    <span>Logged: {new Date(f.created_at).toLocaleDateString('en-IN')}</span>
-                    {f.total_debt ? (
-                      <span className="text-slate-600 font-medium">Debt: ₹{Number(f.total_debt).toLocaleString('en-IN')}</span>
-                    ) : null}
-                  </div>
-                </div>
-              ))}
-            </div>
-          ) : (
-            <div className="p-12 text-center text-slate-500 rounded-2xl bg-white border border-slate-200 text-xs">
-              <Calendar className="h-8 w-8 text-slate-300 mx-auto mb-2" />
-              <p className="font-semibold text-slate-700">No follow-ups found for this timeline.</p>
-              <p className="text-[11px] text-slate-400 mt-0.5">Follow-up commitments scheduled by staff will appear here.</p>
-            </div>
-          )}
-        </div>
-      ) : (
-        /* TASK LIST TABLE (for tasks, documents, escalations) */
-        <div className="rounded-2xl bg-white border border-slate-200/80 overflow-hidden shadow-xs">
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs">
-              <thead className="bg-slate-50 text-slate-500 uppercase text-[10px] font-bold tracking-wider border-b border-slate-200">
-                <tr>
-                  <th className="py-3.5 px-4 w-10">Done</th>
-                  <th className="py-3.5 px-4">Task Details</th>
-                  <th className="py-3.5 px-4">Module</th>
-                  <th className="py-3.5 px-4">Priority</th>
-                  <th className="py-3.5 px-4">Due Date</th>
-                  <th className="py-3.5 px-4">Assigned Staff</th>
-                  <th className="py-3.5 px-4">Status</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100 text-slate-700">
-                {loading ? (
-                  <tr>
-                    <td colSpan={7} className="py-8 text-center text-slate-400 font-medium">
-                      Loading operations tasks...
-                    </td>
-                  </tr>
-                ) : displayedTasks.length > 0 ? (
-                  displayedTasks.map((t) => (
-                    <tr key={t.id} className="hover:bg-slate-50/80 transition-colors">
-                      <td className="py-3.5 px-4">
-                        <input
-                          type="checkbox"
-                          checked={t.status === 'completed'}
-                          onChange={() => handleToggleStatus(t.id, t.status)}
-                          className="rounded border-slate-300 text-blue-600 cursor-pointer h-4 w-4"
-                        />
-                      </td>
-                      <td className="py-3.5 px-4">
-                        <span
-                          className={`font-bold text-slate-900 block ${
-                            t.status === 'completed' ? 'line-through text-slate-400' : ''
-                          }`}
-                        >
-                          {t.title}
-                        </span>
-                        {t.description && <span className="text-[11px] text-slate-500">{t.description}</span>}
-                      </td>
-                      <td className="py-3.5 px-4 text-slate-600 font-medium">{t.module || 'General'}</td>
-                      <td className="py-3.5 px-4">
-                        <Badge status={t.priority} />
-                      </td>
-                      <td className="py-3.5 px-4 text-slate-500">{t.due_date || 'No deadline'}</td>
-                      <td className="py-3.5 px-4 text-slate-700">
-                        <span className="inline-flex items-center space-x-1">
-                          <UserCheck className="h-3.5 w-3.5 text-blue-600" />
-                          <span className="font-medium">{t.assigned_to_name || 'Unassigned'}</span>
-                        </span>
-                      </td>
-                      <td className="py-3.5 px-4">
-                        <Badge status={t.status} />
-                      </td>
-                    </tr>
-                  ))
-                ) : (
-                  <tr>
-                    <td colSpan={7} className="py-10 text-center text-slate-400 font-medium">
-                      No {activeTab} tasks queued at this moment.
-                    </td>
-                  </tr>
-                )}
-              </tbody>
-            </table>
-          </div>
-        </div>
-      )}
-
-      {/* CREATE MODAL */}
-      <Modal
-        isOpen={isCreateOpen}
-        onClose={() => setIsCreateOpen(false)}
-        title="Assign Operations Task"
-        subtitle="Queue an action item for departmental staff."
-        maxWidth="md"
-      >
-        <form onSubmit={handleCreateSubmit} className="space-y-4">
-          <div>
-            <label className="text-xs font-semibold text-slate-300 block mb-1">Task Title *</label>
-            <input
-              type="text"
-              required
-              value={formData.title}
-              onChange={(e) => setFormData({ ...formData, title: e.target.value })}
-              placeholder="e.g. Verify bank settlement offer letter"
-              className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-xs text-white focus:outline-none focus:border-blue-500"
-            />
-          </div>
-          <div>
-            <label className="text-xs font-semibold text-slate-300 block mb-1">Module Area</label>
-            <select
-              value={formData.module}
-              onChange={(e) => setFormData({ ...formData, module: e.target.value })}
-              className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-xs text-white focus:outline-none focus:border-blue-500"
-            >
-              <option value="Operations">Operations</option>
-              <option value="Legal">Legal / Advocate</option>
-              <option value="Finance">Finance</option>
-              <option value="Collection">Collection</option>
-              <option value="Sales">Sales</option>
-              <option value="Documents">Documents Verification</option>
+        )}
+        {tab === 'documents' && (
+          <div className="flex items-center gap-2">
+            <select value={docTypeFilter} onChange={(e) => setDocTypeFilter(e.target.value)} className="px-3 py-2 text-xs crm-input">
+              <option value="">All Document Types</option>
+              <option value="kyc">KYC</option>
+              <option value="agreement">Agreement Copy</option>
+              <option value="intimation_dnd">Intimation / DND Mail</option>
+              <option value="complaint_proof">Complaint Proof</option>
+              <option value="settlement_letter">Settlement Letter</option>
+              <option value="noc">NOC</option>
+              <option value="other">Other</option>
             </select>
+            <button onClick={() => setShowAddDoc(true)} className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#2563EB] text-white text-xs font-semibold cursor-pointer">
+              <Plus className="h-3.5 w-3.5" /> Upload Document
+            </button>
           </div>
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className="text-xs font-semibold text-slate-300 block mb-1">Priority</label>
-              <select
-                value={formData.priority}
-                onChange={(e) => setFormData({ ...formData, priority: e.target.value as any })}
-                className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-xs text-white focus:outline-none focus:border-blue-500"
-              >
+        )}
+      </div>
+
+      {tab === 'follow-ups' && <LeadsView initialFollowup="today" />}
+
+      {tab === 'documents' && (
+        <div className="crm-card overflow-x-auto">
+          <table className="w-full text-xs">
+            <thead>
+              <tr className="border-b border-[#E2E8F0] bg-[#F8FAFC] text-[#64748B] text-left">
+                <th className="p-3">Client</th>
+                <th className="p-3">Type</th>
+                <th className="p-3">Title</th>
+                <th className="p-3">Uploaded By</th>
+                <th className="p-3 text-right">Actions</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-[#F1F5F9]">
+              {loading ? (
+                <tr><td colSpan={5} className="p-6 text-center text-[#94A3B8]">Loading...</td></tr>
+              ) : docs.length === 0 ? (
+                <tr><td colSpan={5} className="p-6 text-center text-[#94A3B8]">No documents uploaded</td></tr>
+              ) : docs.map((d) => (
+                <tr key={d.id} className="hover:bg-[#F8FAFC]">
+                  <td className="p-3 font-semibold">{d.client_name} ({d.client_number})</td>
+                  <td className="p-3 uppercase text-[10px] font-semibold">{String(d.doc_type).replace('_', ' ')}</td>
+                  <td className="p-3">{d.title}</td>
+                  <td className="p-3">{d.uploaded_by || '-'}</td>
+                  <td className="p-3 text-right space-x-2">
+                    <a href={d.file_url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-[#2563EB] hover:underline font-semibold">
+                      <ExternalLink className="h-3.5 w-3.5" /> Open
+                    </a>
+                    <button onClick={() => handleDeleteDoc(d.id)} className="text-red-600 hover:underline cursor-pointer">
+                      <Trash2 className="h-3.5 w-3.5 inline" />
+                    </button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      {tab === 'escalations' && (
+        <div className="crm-card overflow-x-auto">
+          <table className="w-full text-xs">
+            <thead>
+              <tr className="border-b border-[#E2E8F0] bg-[#F8FAFC] text-[#64748B] text-left">
+                <th className="p-3">Client</th>
+                <th className="p-3">Type</th>
+                <th className="p-3">Lender</th>
+                <th className="p-3">Advocate</th>
+                <th className="p-3">Deadline</th>
+                <th className="p-3">Status</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-[#F1F5F9]">
+              {loading ? (
+                <tr><td colSpan={6} className="p-6 text-center text-[#94A3B8]">Loading...</td></tr>
+              ) : complaints.length === 0 ? (
+                <tr><td colSpan={6} className="p-6 text-center text-[#94A3B8]">No complaints or notices</td></tr>
+              ) : complaints.map((c) => (
+                <tr key={c.id} className="hover:bg-[#F8FAFC]">
+                  <td className="p-3 font-semibold">{c.client_name} ({c.client_number})</td>
+                  <td className="p-3 capitalize">{String(c.type).replace('_', ' ')}</td>
+                  <td className="p-3">{c.lender_name || '-'}</td>
+                  <td className="p-3">{c.advocate_name || 'Unassigned'}</td>
+                  <td className="p-3">{c.deadline || '-'}</td>
+                  <td className="p-3 capitalize font-semibold">{String(c.status).replace('_', ' ')}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      {tab === 'tasks' && (
+        <div className="crm-card overflow-x-auto">
+          <table className="w-full text-xs">
+            <thead>
+              <tr className="border-b border-[#E2E8F0] bg-[#F8FAFC] text-[#64748B] text-left">
+                <th className="p-3">Title</th>
+                <th className="p-3">Priority</th>
+                <th className="p-3">Due Date</th>
+                <th className="p-3">Status</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-[#F1F5F9]">
+              {loading ? (
+                <tr><td colSpan={4} className="p-6 text-center text-[#94A3B8]">Loading...</td></tr>
+              ) : tasks.length === 0 ? (
+                <tr><td colSpan={4} className="p-6 text-center text-[#94A3B8]">No tasks queued</td></tr>
+              ) : tasks.map((t) => (
+                <tr key={t.id} className="hover:bg-[#F8FAFC]">
+                  <td className="p-3 font-semibold">{t.title}</td>
+                  <td className="p-3 capitalize">{t.priority}</td>
+                  <td className="p-3">{t.due_date || '-'}</td>
+                  <td className="p-3">
+                    <select value={t.status} onChange={(e) => handleStatus(t.id, e.target.value)} className="px-2 py-1 text-[11px] crm-input">
+                      <option value="pending">Pending</option>
+                      <option value="in_progress">In Progress</option>
+                      <option value="completed">Completed</option>
+                    </select>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      {showAddTask && (
+        <div className="fixed inset-0 bg-black/40 z-50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl w-full max-w-md p-6 shadow-xl">
+            <div className="flex items-center justify-between mb-4">
+              <h3 className="text-sm font-bold">Add Task</h3>
+              <button onClick={() => setShowAddTask(false)} className="p-1 rounded-lg hover:bg-[#F1F5F9] cursor-pointer"><X className="h-4 w-4" /></button>
+            </div>
+            <form onSubmit={handleCreateTask} className="space-y-3">
+              <input required placeholder="Task Title" value={taskForm.title} onChange={(e) => setTaskForm({ ...taskForm, title: e.target.value })} className="w-full px-3 py-2 text-xs crm-input" />
+              <textarea placeholder="Description" value={taskForm.description} onChange={(e) => setTaskForm({ ...taskForm, description: e.target.value })} className="w-full px-3 py-2 text-xs crm-input" />
+              <select value={taskForm.priority} onChange={(e) => setTaskForm({ ...taskForm, priority: e.target.value })} className="w-full px-3 py-2 text-xs crm-input">
                 <option value="low">Low</option>
                 <option value="medium">Medium</option>
                 <option value="high">High</option>
-                <option value="urgent">Urgent</option>
               </select>
+              <input type="date" value={taskForm.due_date} onChange={(e) => setTaskForm({ ...taskForm, due_date: e.target.value })} className="w-full px-3 py-2 text-xs crm-input" />
+              <div className="flex justify-end gap-2 pt-2">
+                <button type="button" onClick={() => setShowAddTask(false)} className="px-3 py-2 text-xs rounded-xl border border-[#E2E8F0] cursor-pointer">Cancel</button>
+                <button type="submit" className="px-4 py-2 text-xs rounded-xl bg-[#2563EB] text-white font-semibold cursor-pointer">Create</button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {showAddDoc && (
+        <div className="fixed inset-0 bg-black/40 z-50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl w-full max-w-md p-6 shadow-xl">
+            <div className="flex items-center justify-between mb-4">
+              <h3 className="text-sm font-bold">Upload Document</h3>
+              <button onClick={() => setShowAddDoc(false)} className="p-1 rounded-lg hover:bg-[#F1F5F9] cursor-pointer"><X className="h-4 w-4" /></button>
             </div>
-            <div>
-              <label className="text-xs font-semibold text-slate-300 block mb-1">Due Date</label>
-              <input
-                type="date"
-                value={formData.due_date}
-                onChange={(e) => setFormData({ ...formData, due_date: e.target.value })}
-                className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-xs text-white focus:outline-none focus:border-blue-500"
-              />
-            </div>
+            <form onSubmit={handleCreateDoc} className="space-y-3">
+              <select required value={docForm.client_id} onChange={(e) => setDocForm({ ...docForm, client_id: e.target.value })} className="w-full px-3 py-2 text-xs crm-input">
+                <option value="">Select Client *</option>
+                {clients.map((c) => <option key={c.id} value={c.id}>{c.client_number} — {c.name}</option>)}
+              </select>
+              <select value={docForm.doc_type} onChange={(e) => setDocForm({ ...docForm, doc_type: e.target.value })} className="w-full px-3 py-2 text-xs crm-input">
+                <option value="kyc">KYC</option>
+                <option value="agreement">Agreement Copy</option>
+                <option value="intimation_dnd">Intimation / DND Mail</option>
+                <option value="complaint_proof">Complaint Proof</option>
+                <option value="settlement_letter">Settlement Letter</option>
+                <option value="noc">NOC</option>
+                <option value="other">Other</option>
+              </select>
+              <input required placeholder="Document Title *" value={docForm.title} onChange={(e) => setDocForm({ ...docForm, title: e.target.value })} className="w-full px-3 py-2 text-xs crm-input" />
+              <input required placeholder="File / Drive URL *" value={docForm.file_url} onChange={(e) => setDocForm({ ...docForm, file_url: e.target.value })} className="w-full px-3 py-2 text-xs crm-input" />
+              <div className="flex justify-end gap-2 pt-2">
+                <button type="button" onClick={() => setShowAddDoc(false)} className="px-3 py-2 text-xs rounded-xl border border-[#E2E8F0] cursor-pointer">Cancel</button>
+                <button type="submit" className="px-4 py-2 text-xs rounded-xl bg-[#2563EB] text-white font-semibold cursor-pointer">Save Document</button>
+              </div>
+            </form>
           </div>
-          <div>
-            <label className="text-xs font-semibold text-slate-300 block mb-1">Assign Staff</label>
-            <select
-              value={formData.assigned_to}
-              onChange={(e) => setFormData({ ...formData, assigned_to: e.target.value })}
-              className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-xs text-white focus:outline-none focus:border-blue-500"
-            >
-              {employees.map((e) => (
-                <option key={e.id} value={e.id}>
-                  {e.name} ({e.emp_or_mgr_id || e.email})
-                </option>
-              ))}
-            </select>
-          </div>
-          <div className="flex items-center justify-end space-x-3 pt-2">
-            <button
-              type="button"
-              onClick={() => setIsCreateOpen(false)}
-              className="px-4 py-2 rounded-xl text-xs text-slate-400 hover:text-white cursor-pointer"
-            >
-              Cancel
-            </button>
-            <button
-              type="submit"
-              className="px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold shadow-lg shadow-blue-600/30 cursor-pointer"
-            >
-              Queue Task
-            </button>
-          </div>
-        </form>
-      </Modal>
+        </div>
+      )}
     </div>
   );
 };

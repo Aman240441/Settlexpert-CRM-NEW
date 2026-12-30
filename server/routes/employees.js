@@ -18,7 +18,7 @@ router.get('/', authenticateToken, requireAdmin, (req, res) => {
       SELECT 
         u.id, u.name, u.email, u.phone, u.emp_or_mgr_id, u.role,
         u.department_id, u.manager_id, u.team_id, u.profile_image, 
-        u.joining_date, u.id_type, u.id_front, u.id_back, u.status, u.created_at,
+        u.joining_date, u.id_type, u.id_front, u.id_back, u.status, u.monthly_target, u.created_at,
         d.name as department_name, d.code as department_code,
         m.name as manager_name, m.emp_or_mgr_id as manager_code,
         t.name as team_name
@@ -73,7 +73,7 @@ router.get('/:id', authenticateToken, requireAdmin, (req, res) => {
       SELECT 
         u.id, u.name, u.email, u.phone, u.emp_or_mgr_id, u.role,
         u.department_id, u.manager_id, u.team_id, u.profile_image, 
-        u.joining_date, u.id_type, u.id_front, u.id_back, u.status, u.created_at,
+        u.joining_date, u.id_type, u.id_front, u.id_back, u.status, u.monthly_target, u.created_at,
         d.name as department_name,
         m.name as manager_name, m.emp_or_mgr_id as manager_code,
         t.name as team_name
@@ -355,6 +355,25 @@ router.post('/:id/reset-password', authenticateToken, requireAdmin, (req, res) =
     res.json({ message: 'Password reset successfully' });
   } catch (err) {
     res.status(500).json({ error: 'Failed to reset password' });
+  }
+});
+
+// PATCH /api/employees/:id/target
+router.patch('/:id/target', authenticateToken, requireAdmin, (req, res) => {
+  try {
+    const raw = req.body.monthly_target;
+    const val = (raw === '' || raw === null || raw === undefined) ? null : Number(raw);
+    if (val !== null && (!Number.isFinite(val) || val < 0)) {
+      return res.status(400).json({ error: 'Invalid target amount' });
+    }
+    const existing = db.prepare(`SELECT id, name FROM users WHERE id = ? AND role = 'employee'`).get(req.params.id);
+    if (!existing) return res.status(404).json({ error: 'Employee not found' });
+
+    db.prepare(`UPDATE users SET monthly_target = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?`).run(val, req.params.id);
+    logAudit(req, 'Employee Target Updated', 'Employees', req.params.id, { monthly_target: val });
+    res.json({ message: 'Target updated', monthly_target: val });
+  } catch (err) {
+    res.status(500).json({ error: 'Failed to update target' });
   }
 });
 

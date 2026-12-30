@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useAuth } from './context/AuthContext';
 import { LoginView } from './components/auth/LoginView';
 import { Header } from './components/common/Header';
@@ -29,11 +29,41 @@ import { ManagerWorkspace } from './components/manager/ManagerWorkspace';
 import { AdvocateWorkspace } from './components/advocate/AdvocateWorkspace';
 import { Briefcase, Shield, Layers, Scale } from 'lucide-react';
 
+const getSectionFromPath = (): string => {
+  if (typeof window === 'undefined') return 'dashboard';
+  const parts = window.location.pathname.replace(/^\/+|\/+$/g, '').split('/');
+  if (parts[0] === 'dashboard' && parts[1]) return parts[1];
+  return 'dashboard';
+};
+
 export const App: React.FC = () => {
   const { user, loading } = useAuth();
-  const [currentSection, setCurrentSection] = useState<string>('dashboard');
-  const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(false);
+  const [currentSection, setCurrentSection] = useState<string>(getSectionFromPath);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(() =>
+    typeof window !== 'undefined' ? window.innerWidth < 1024 : false
+  );
   const [viewMode, setViewMode] = useState<'admin' | 'manager' | 'employee' | 'advocate'>('admin');
+
+  const navigateSection = (sec: string) => {
+    setCurrentSection(sec);
+    const targetPath = sec === 'dashboard' ? '/dashboard' : `/dashboard/${sec}`;
+    if (window.location.pathname !== targetPath) {
+      window.history.pushState({ section: sec }, '', targetPath);
+    }
+  };
+
+  useEffect(() => {
+    const onPop = () => setCurrentSection(getSectionFromPath());
+    const onResize = () => {
+      if (window.innerWidth < 1024) setSidebarCollapsed(true);
+    };
+    window.addEventListener('popstate', onPop);
+    window.addEventListener('resize', onResize);
+    return () => {
+      window.removeEventListener('popstate', onPop);
+      window.removeEventListener('resize', onResize);
+    };
+  }, []);
 
   if (loading) {
     return (
@@ -41,7 +71,7 @@ export const App: React.FC = () => {
         <div className="flex flex-col items-center space-y-4">
           <div className="h-10 w-10 animate-spin rounded-full border-3 border-[#3B82F6] border-t-transparent" />
           <p className="text-xs font-semibold text-[#64748B] tracking-wider uppercase">
-            Initializing Settl Expert...
+            Initializing SettleXpert...
           </p>
         </div>
       </div>
@@ -92,7 +122,7 @@ export const App: React.FC = () => {
   const renderSection = () => {
     switch (currentSection) {
       case 'dashboard':
-        return <AdminDashboard onNavigate={setCurrentSection} />;
+        return <AdminDashboard onNavigate={navigateSection} />;
       case 'staff-directory':
       case 'staff':
         return <StaffDirectory onOpenCRM={handleOpenCRMFromStaff} />;
@@ -121,10 +151,10 @@ export const App: React.FC = () => {
       case 'client-fees':
         return <PaymentsView initialTab="collections" />;
       case 'leads':
-        return <LeadsView onNavigateToImport={() => setCurrentSection('lead-import-distribution')} />;
+        return <LeadsView onNavigateToImport={() => navigateSection('lead-import-distribution')} />;
       case 'lead-import-distribution':
       case 'lead-import':
-        return <LeadImportDistributionView onNavigateToLeads={() => setCurrentSection('leads')} />;
+        return <LeadImportDistributionView onNavigateToLeads={() => navigateSection('leads')} />;
       case 'clients':
         return <EmployeeClientsView />;
       case 'agreements':
@@ -147,7 +177,7 @@ export const App: React.FC = () => {
       case 'settings':
         return <AdminSettingsView />;
       default:
-        return <AdminDashboard onNavigate={setCurrentSection} />;
+        return <AdminDashboard onNavigate={navigateSection} />;
     }
   };
 
@@ -156,52 +186,52 @@ export const App: React.FC = () => {
       {/* Sidebar */}
       <Sidebar
         currentSection={currentSection}
-        onNavigate={setCurrentSection}
+        onNavigate={navigateSection}
         collapsed={sidebarCollapsed}
         onToggleCollapse={() => setSidebarCollapsed(!sidebarCollapsed)}
       />
 
       {/* Main Content Area */}
       <div
-        className={`flex-1 flex flex-col transition-all duration-300 ${sidebarCollapsed ? 'pl-20' : 'pl-72'
+        className={`flex-1 min-w-0 flex flex-col transition-all duration-300 ${sidebarCollapsed ? 'pl-16 sm:pl-20' : 'pl-64 lg:pl-72'
           }`}
       >
         <Header
           currentSection={currentSection}
-          onNavigate={setCurrentSection}
+          onNavigate={navigateSection}
           extraActions={
             user.role === 'admin' ? (
-              <div className="flex items-center space-x-2 mr-2">
+              <div className="flex items-center space-x-1 sm:space-x-2 mr-1 sm:mr-2">
                 <button
                   onClick={() => setViewMode('advocate')}
-                  className="inline-flex items-center space-x-1.5 px-3 py-1.5 rounded-xl bg-white hover:bg-[#F8FAFC] border border-[#E2E8F0] text-[#334155] hover:text-[#2563EB] text-xs font-semibold transition-all shadow-xs cursor-pointer"
+                  className="inline-flex items-center space-x-1.5 px-2 sm:px-3 py-1.5 rounded-xl bg-white hover:bg-[#F8FAFC] border border-[#E2E8F0] text-[#334155] hover:text-[#2563EB] text-xs font-semibold transition-all shadow-xs cursor-pointer"
                   title="Preview Advocate Legal CRM"
                 >
                   <Scale className="h-3.5 w-3.5 text-[#3B82F6]" />
-                  <span className="hidden sm:inline">Advocate CRM</span>
+                  <span className="hidden md:inline">Advocate CRM</span>
                 </button>
                 <button
                   onClick={() => setViewMode('manager')}
-                  className="inline-flex items-center space-x-1.5 px-3 py-1.5 rounded-xl bg-white hover:bg-[#F8FAFC] border border-[#E2E8F0] text-[#334155] hover:text-[#2563EB] text-xs font-semibold transition-all shadow-xs cursor-pointer"
+                  className="inline-flex items-center space-x-1.5 px-2 sm:px-3 py-1.5 rounded-xl bg-white hover:bg-[#F8FAFC] border border-[#E2E8F0] text-[#334155] hover:text-[#2563EB] text-xs font-semibold transition-all shadow-xs cursor-pointer"
                   title="Preview Manager Work Center"
                 >
                   <Layers className="h-3.5 w-3.5 text-[#3B82F6]" />
-                  <span className="hidden sm:inline">Manager Panel</span>
+                  <span className="hidden md:inline">Manager Panel</span>
                 </button>
                 <button
                   onClick={() => setViewMode('employee')}
-                  className="inline-flex items-center space-x-1.5 px-3 py-1.5 rounded-xl bg-white hover:bg-[#F8FAFC] border border-[#E2E8F0] text-[#334155] hover:text-[#2563EB] text-xs font-semibold transition-all shadow-xs cursor-pointer"
+                  className="inline-flex items-center space-x-1.5 px-2 sm:px-3 py-1.5 rounded-xl bg-white hover:bg-[#F8FAFC] border border-[#E2E8F0] text-[#334155] hover:text-[#2563EB] text-xs font-semibold transition-all shadow-xs cursor-pointer"
                   title="Preview Employee CRM"
                 >
                   <Briefcase className="h-3.5 w-3.5 text-[#3B82F6]" />
-                  <span className="hidden sm:inline">Employee CRM</span>
+                  <span className="hidden md:inline">Employee CRM</span>
                 </button>
               </div>
             ) : null
           }
         />
 
-        <main className="flex-1 p-4 sm:p-6 md:p-8 max-w-7xl w-full mx-auto">
+        <main className="flex-1 min-w-0 p-3 sm:p-6 md:p-8 max-w-7xl w-full mx-auto">
           {renderSection()}
         </main>
       </div>

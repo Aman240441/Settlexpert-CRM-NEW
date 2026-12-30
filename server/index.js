@@ -48,7 +48,7 @@ app.use(express.urlencoded({ extended: true, limit: '20mb' }));
 
 // Health Check
 app.get('/api/health', (req, res) => {
-  res.json({ status: 'ok', service: 'Settl Expert Admin API', time: new Date().toISOString() });
+  res.json({ status: 'ok', service: 'SettleXpert Admin API', time: new Date().toISOString() });
 });
 
 // API Routes
@@ -83,7 +83,7 @@ app.use((req, res, next) => {
   if (fs.existsSync(indexPath)) {
     return res.sendFile(indexPath);
   }
-  res.status(200).send('Settl Expert Admin API Server is active on port ' + PORT);
+  res.status(200).send('SettleXpert Admin API Server is active on port ' + PORT);
 });
 
 // Global error handler
@@ -98,7 +98,7 @@ app.use((err, req, res, next) => {
 
 app.listen(PORT, '0.0.0.0', () => {
   console.log(`=================================================`);
-  console.log(` SETTL EXPERT - ADMIN CONTROL CENTER BACKEND`);
+  console.log(` SETTLEXPERT - ADMIN CONTROL CENTER BACKEND`);
   console.log(` Server running on http://0.0.0.0:${PORT}`);
   console.log(`=================================================`);
 

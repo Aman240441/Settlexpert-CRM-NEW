@@ -1,28 +1,7 @@
-import React, { useState } from 'react';
-import {
-  Scale,
-  Gauge,
-  Briefcase,
-  UserCheck,
-  FileSignature,
-  CheckCircle2,
-  Menu,
-  Maximize2,
-  ChevronDown,
-  ChevronRight,
-  LogOut,
-  ArrowLeftRight,
-  User as UserIcon,
-  ShieldAlert,
-  Activity,
-  Award
-} from 'lucide-react';
+import React, { useEffect, useState } from 'react';
 import { useAuth } from '../../context/AuthContext';
-import { AdvocateDashboardView } from './AdvocateDashboardView';
-import { AdvocateCasesView } from './AdvocateCasesView';
-import { AdvocateTasksView } from './AdvocateTasksView';
-import { AdvocateLegalNoticesView } from './AdvocateLegalNoticesView';
-import { AdvocateDemandNoticesView } from './AdvocateDemandNoticesView';
+import { api } from '../../services/api';
+import { ArrowLeft, LogOut, Plus, CheckCircle2, X } from 'lucide-react';
 
 interface AdvocateWorkspaceProps {
   onSwitchToAdmin?: () => void;
@@ -30,322 +9,222 @@ interface AdvocateWorkspaceProps {
 
 export const AdvocateWorkspace: React.FC<AdvocateWorkspaceProps> = ({ onSwitchToAdmin }) => {
   const { user, logout } = useAuth();
-  const [activeTab, setActiveTab] = useState<'dashboard' | 'cases' | 'legal_notices' | 'demand_notices' | 'tasks'>('dashboard');
-  const [sidebarOpen, setSidebarOpen] = useState(true);
-  const [casesOpen, setCasesOpen] = useState(true);
-  const [tasksOpen, setTasksOpen] = useState(true);
+  const [tab, setTab] = useState<'queue' | 'cases'>('queue');
+  const [complaints, setComplaints] = useState<any[]>([]);
+  const [cases, setCases] = useState<any[]>([]);
+  const [clients, setClients] = useState<any[]>([]);
+  const [advocates, setAdvocates] = useState<any[]>([]);
+  const [showAdd, setShowAdd] = useState(false);
+  const [error, setError] = useState('');
+  const [form, setForm] = useState({
+    client_id: '', lender_name: '', type: 'harassment_call', received_date: '',
+    description: '', file_url: '', deadline: '', assigned_advocate_id: '',
+  });
 
-  const [caseFilter, setCaseFilter] = useState<string>('active');
-  const [showProfileMenu, setShowProfileMenu] = useState(false);
-  const profileRef = React.useRef<HTMLDivElement>(null);
-
-  React.useEffect(() => {
-    const handleClickOutside = (e: MouseEvent) => {
-      if (profileRef.current && !profileRef.current.contains(e.target as Node)) {
-        setShowProfileMenu(false);
+  const load = async () => {
+    try {
+      const [qRes, cRes] = await Promise.all([
+        api.getComplaints().catch(() => ({ complaints: [] })),
+        api.getCRMClients().catch(() => ({ clients: [] })),
+      ]);
+      setComplaints(qRes.complaints || []);
+      setCases(cRes.clients || []);
+      setClients(cRes.clients || []);
+      if (user?.role === 'admin') {
+        api.getAdvocates().then((r) => setAdvocates(r.advocates || [])).catch(() => {});
       }
-    };
-    document.addEventListener('mousedown', handleClickOutside);
-    return () => document.removeEventListener('mousedown', handleClickOutside);
-  }, []);
-
-  const handleNavigateToCases = (filter?: string) => {
-    setCaseFilter(filter || 'active');
-    setActiveTab('cases');
-  };
-
-  const toggleFullscreen = () => {
-    if (!document.fullscreenElement) {
-      document.documentElement.requestFullscreen().catch(() => { });
-    } else {
-      document.exitFullscreen().catch(() => { });
+    } catch (e: any) {
+      setError(e.message);
     }
   };
 
+  useEffect(() => {
+    load();
+  }, []);
+
+  const handleAdd = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError('');
+    try {
+      await api.createComplaint(form);
+      setShowAdd(false);
+      setForm({ client_id: '', lender_name: '', type: 'harassment_call', received_date: '', description: '', file_url: '', deadline: '', assigned_advocate_id: '' });
+      load();
+    } catch (err: any) {
+      setError(err.message);
+    }
+  };
+
+  const markReplySent = async (id: string) => {
+    await api.updateComplaint(id, { status: 'reply_sent' });
+    load();
+  };
+
+  const updateStatus = async (id: string, status: string) => {
+    await api.updateComplaint(id, { status });
+    load();
+  };
+
   return (
-    <div className="min-h-screen bg-[#F8FAFC] text-[#334155] flex font-sans antialiased">
-      {/* Sidebar */}
-      <aside
-        className={`bg-[#1E293B] border-r border-[#334155] transition-all duration-300 flex flex-col shrink-0 z-[500] ${sidebarOpen ? 'w-64' : 'w-20'
-          }`}
-      >
-        {/* Top Logo */}
-        <div className="h-20 flex items-center px-5 border-b border-[#334155]">
-          {sidebarOpen ? (
-            <div className="bg-white px-3 py-1.5 rounded-xl shadow-xs inline-flex items-center">
-              <img
-                src="/logo.png"
-                alt="SettleXpert"
-                className="h-8 max-h-8 w-auto max-w-[190px] object-contain"
-              />
-            </div>
-          ) : (
-            <div className="bg-white p-1.5 rounded-xl shadow-xs mx-auto">
-              <img
-                src="/logo.png"
-                alt="SettleXpert"
-                className="h-7 w-7 object-contain"
-              />
-            </div>
+    <div className="min-h-screen bg-[#F8FAFC]">
+      <header className="h-16 bg-white border-b border-[#E2E8F0] px-4 sm:px-6 flex items-center justify-between sticky top-0 z-20">
+        <div className="flex items-center gap-3">
+          {onSwitchToAdmin && (
+            <button onClick={onSwitchToAdmin} className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl border border-[#E2E8F0] text-xs font-semibold hover:bg-[#F8FAFC] cursor-pointer">
+              <ArrowLeft className="h-3.5 w-3.5" /> Admin
+            </button>
           )}
+          <h1 className="text-base font-bold text-[#1E293B]">Advocate Legal Queue</h1>
+        </div>
+        <div className="flex items-center gap-3">
+          <span className="text-xs font-medium text-[#64748B]">{user?.name}</span>
+          <button onClick={logout} className="p-2 rounded-xl hover:bg-red-50 text-[#64748B] hover:text-red-600 cursor-pointer">
+            <LogOut className="h-4 w-4" />
+          </button>
+        </div>
+      </header>
+
+      <div className="max-w-7xl mx-auto p-4 sm:p-6 space-y-4 min-w-0">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <button onClick={() => setTab('queue')} className={`px-4 py-2 rounded-xl text-xs font-semibold cursor-pointer ${tab === 'queue' ? 'bg-[#2563EB] text-white' : 'bg-white border border-[#E2E8F0] text-[#475569]'}`}>
+              Complaints &amp; Notices ({complaints.length})
+            </button>
+            <button onClick={() => setTab('cases')} className={`px-4 py-2 rounded-xl text-xs font-semibold cursor-pointer ${tab === 'cases' ? 'bg-[#2563EB] text-white' : 'bg-white border border-[#E2E8F0] text-[#475569]'}`}>
+              Assigned Clients ({cases.length})
+            </button>
+          </div>
+          <button onClick={() => setShowAdd(true)} className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#2563EB] text-white text-xs font-semibold cursor-pointer">
+            <Plus className="h-3.5 w-3.5" /> Log Complaint / Notice
+          </button>
         </div>
 
-        {/* Sidebar Menu Items */}
-        <nav className="flex-1 p-3 space-y-1.5 overflow-y-auto text-xs font-semibold">
-          {/* Dashboard */}
-          <button
-            onClick={() => setActiveTab('dashboard')}
-            className={`w-full flex items-center space-x-3 px-3.5 py-2.5 rounded-xl transition-all ${activeTab === 'dashboard'
-                ? 'bg-[#3B82F6] text-white shadow-sm'
-                : 'text-slate-300 hover:bg-[#334155] hover:text-white'
-              }`}
-          >
-            <Gauge className="h-4 w-4 shrink-0" />
-            {sidebarOpen && <span className="font-bold">Dashboard</span>}
-          </button>
+        {error && <div className="p-3 rounded-xl bg-red-50 text-red-700 text-xs">{error}</div>}
 
-          {/* My Assigned Cases */}
-          <div>
-            <button
-              onClick={() => {
-                setCasesOpen(!casesOpen);
-                setActiveTab('cases');
-              }}
-              className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl transition-all ${activeTab === 'cases'
-                  ? 'bg-[#334155] text-white'
-                  : 'text-slate-300 hover:bg-[#334155] hover:text-white'
-                }`}
-            >
-              <div className="flex items-center space-x-3">
-                <Briefcase className="h-4 w-4 shrink-0" />
-                {sidebarOpen && <span>My Assigned Cases</span>}
-              </div>
-              {sidebarOpen && (
-                <ChevronDown
-                  className={`h-3.5 w-3.5 transition-transform ${casesOpen ? 'rotate-0' : '-rotate-90'}`}
-                />
-              )}
-            </button>
-            {sidebarOpen && casesOpen && (
-              <div className="pl-8 pr-1 py-1 space-y-1 border-l border-[#334155] ml-4">
-                <button
-                  onClick={() => {
-                    setCaseFilter('active');
-                    setActiveTab('cases');
-                  }}
-                  className={`w-full text-left py-1.5 px-3 rounded-lg text-[11px] font-medium transition-all ${activeTab === 'cases' && caseFilter === 'active'
-                      ? 'bg-[#3B82F6] text-white font-bold shadow-xs'
-                      : 'text-slate-400 hover:text-white hover:bg-[#334155]'
-                    }`}
-                >
-                  Active Cases
-                </button>
-                <button
-                  onClick={() => {
-                    setCaseFilter('closed');
-                    setActiveTab('cases');
-                  }}
-                  className={`w-full text-left py-1.5 px-3 rounded-lg text-[11px] font-medium transition-all ${activeTab === 'cases' && caseFilter === 'closed'
-                      ? 'bg-[#3B82F6] text-white font-bold shadow-xs'
-                      : 'text-slate-400 hover:text-white hover:bg-[#334155]'
-                    }`}
-                >
-                  Closed / Dropped
-                </button>
-              </div>
-            )}
-          </div>
-
-          {/* Legal Notices & Anti-Harassment Defense */}
-          <button
-            onClick={() => setActiveTab('legal_notices')}
-            className={`w-full flex items-center space-x-3 px-3.5 py-2.5 rounded-xl transition-all ${
-              activeTab === 'legal_notices'
-                ? 'bg-[#3B82F6] text-white shadow-sm'
-                : 'text-slate-300 hover:bg-[#334155] hover:text-white'
-            }`}
-          >
-            <FileSignature className="h-4 w-4 shrink-0" />
-            {sidebarOpen && <span className="font-bold">Legal Notices</span>}
-          </button>
-
-          {/* Demand Notices & OTS Counter Offers */}
-          <button
-            onClick={() => setActiveTab('demand_notices')}
-            className={`w-full flex items-center space-x-3 px-3.5 py-2.5 rounded-xl transition-all ${
-              activeTab === 'demand_notices'
-                ? 'bg-[#3B82F6] text-white shadow-sm'
-                : 'text-slate-300 hover:bg-[#334155] hover:text-white'
-            }`}
-          >
-            <ShieldAlert className="h-4 w-4 shrink-0" />
-            {sidebarOpen && <span className="font-bold">Demand Notices</span>}
-          </button>
-
-          {/* Legal Actions & Notice Responses */}
-          <div>
-            <button
-              onClick={() => {
-                setTasksOpen(!tasksOpen);
-                setActiveTab('tasks');
-              }}
-              className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl transition-all ${activeTab === 'tasks'
-                  ? 'bg-[#334155] text-white'
-                  : 'text-slate-300 hover:bg-[#334155] hover:text-white'
-                }`}
-            >
-              <div className="flex items-center space-x-3">
-                <CheckCircle2 className="h-4 w-4 shrink-0" />
-                {sidebarOpen && <span>Tasks & Deadlines</span>}
-              </div>
-              {sidebarOpen && (
-                <ChevronDown
-                  className={`h-3.5 w-3.5 transition-transform ${tasksOpen ? 'rotate-0' : '-rotate-90'}`}
-                />
-              )}
-            </button>
-            {sidebarOpen && tasksOpen && (
-              <div className="pl-8 pr-1 py-1 space-y-1 border-l border-[#334155] ml-4">
-                <button
-                  onClick={() => setActiveTab('tasks')}
-                  className={`w-full text-left py-1.5 px-3 rounded-lg text-[11px] font-medium transition-all ${activeTab === 'tasks' ? 'bg-[#3B82F6] text-white font-bold shadow-xs' : 'text-slate-400 hover:text-white hover:bg-[#334155]'
-                    }`}
-                >
-                  Action Items
-                </button>
-              </div>
-            )}
-          </div>
-        </nav>
-
-        {/* Sidebar Footer */}
-        {sidebarOpen && (
-          <div className="p-3 border-t border-[#334155] text-center">
-            <span className="text-[10px] text-slate-400 font-medium">Settl Expert v1.0 • Legal Counsel</span>
+        {tab === 'queue' && (
+          <div className="crm-card overflow-x-auto">
+            <table className="w-full text-xs">
+              <thead>
+                <tr className="border-b border-[#E2E8F0] bg-[#F8FAFC] text-[#64748B] text-left">
+                  <th className="p-3">Client</th>
+                  <th className="p-3">Type</th>
+                  <th className="p-3">Lender</th>
+                  <th className="p-3">Received / Deadline</th>
+                  <th className="p-3">Description</th>
+                  <th className="p-3">Status</th>
+                  <th className="p-3 text-right">Actions</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[#F1F5F9]">
+                {complaints.length === 0 ? (
+                  <tr><td colSpan={7} className="p-6 text-center text-[#94A3B8]">No complaints or notices in queue</td></tr>
+                ) : complaints.map((c) => (
+                  <tr key={c.id} className="hover:bg-[#F8FAFC]">
+                    <td className="p-3">
+                      <div className="font-semibold text-[#1E293B]">{c.client_name}</div>
+                      <div className="text-[11px] text-[#64748B]">{c.client_number}</div>
+                    </td>
+                    <td className="p-3 capitalize">{String(c.type).replace('_', ' ')}</td>
+                    <td className="p-3">{c.lender_name || '-'}</td>
+                    <td className="p-3 whitespace-nowrap">
+                      <div>Rcvd: {c.received_date || '-'}</div>
+                      {c.deadline && <div className="text-red-600 font-semibold">Due: {c.deadline}</div>}
+                    </td>
+                    <td className="p-3 max-w-[220px] truncate" title={c.description || ''}>{c.description || '-'}</td>
+                    <td className="p-3">
+                      <select value={c.status} onChange={(e) => updateStatus(c.id, e.target.value)} className="px-2 py-1 text-[11px] crm-input">
+                        <option value="new">New</option>
+                        <option value="in_progress">In Progress</option>
+                        <option value="reply_sent">Reply Sent</option>
+                        <option value="closed">Closed</option>
+                      </select>
+                      {c.reply_sent_date && <div className="text-[10px] text-emerald-700 mt-0.5">Sent: {c.reply_sent_date}</div>}
+                    </td>
+                    <td className="p-3 text-right whitespace-nowrap">
+                      {c.status !== 'reply_sent' && c.status !== 'closed' && (
+                        <button onClick={() => markReplySent(c.id)} className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-700 font-semibold cursor-pointer">
+                          <CheckCircle2 className="h-3.5 w-3.5" /> Reply Sent
+                        </button>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           </div>
         )}
-      </aside>
 
-      {/* Main Content Area */}
-      <div className="flex-1 flex flex-col min-w-0 overflow-hidden bg-[#F8FAFC]">
-        {/* Top Header Bar */}
-        <header className="h-14 bg-white border-b border-[#E2E8F0] px-4 flex items-center justify-between shrink-0">
-          {/* Left: Hamburger & Welcome Back */}
-          <div className="flex items-center space-x-3">
-            <button
-              onClick={() => setSidebarOpen(!sidebarOpen)}
-              className="p-1.5 rounded-lg hover:bg-[#F8FAFC] text-slate-600 transition-colors"
-            >
-              <Menu className="h-5 w-5" />
-            </button>
-            <span className="text-sm font-bold text-[#1E293B] tracking-tight">
-              Welcome Back!
-            </span>
+        {tab === 'cases' && (
+          <div className="crm-card overflow-x-auto">
+            <table className="w-full text-xs">
+              <thead>
+                <tr className="border-b border-[#E2E8F0] bg-[#F8FAFC] text-[#64748B] text-left">
+                  <th className="p-3">Client #</th>
+                  <th className="p-3">Name</th>
+                  <th className="p-3">Phone</th>
+                  <th className="p-3">Total Debt</th>
+                  <th className="p-3">Case Status</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[#F1F5F9]">
+                {cases.length === 0 ? (
+                  <tr><td colSpan={5} className="p-6 text-center text-[#94A3B8]">No assigned cases</td></tr>
+                ) : cases.map((c) => (
+                  <tr key={c.id}>
+                    <td className="p-3 font-mono">{c.client_number}</td>
+                    <td className="p-3 font-semibold">{c.name}</td>
+                    <td className="p-3">{c.phone}</td>
+                    <td className="p-3">₹{Number(c.total_debt || 0).toLocaleString('en-IN')}</td>
+                    <td className="p-3 capitalize">{c.case_status || c.status}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           </div>
-
-          {/* Right: Fullscreen & User Profile */}
-          <div className="flex items-center space-x-3">
-            {/* Fullscreen Button */}
-            <button
-              onClick={toggleFullscreen}
-              className="p-1.5 rounded-lg hover:bg-[#F8FAFC] text-slate-600 transition-colors hidden sm:block cursor-pointer"
-              title="Toggle Fullscreen"
-            >
-              <Maximize2 className="h-4 w-4" />
-            </button>
-
-            {/* Profile Menu Dropdown */}
-            <div className="relative" ref={profileRef}>
-              <button
-                type="button"
-                onClick={() => setShowProfileMenu(!showProfileMenu)}
-                className="flex items-center space-x-2 p-1 pl-2 rounded-xl hover:bg-[#F8FAFC] transition-colors cursor-pointer"
-                aria-label="Advocate profile menu"
-                aria-expanded={showProfileMenu}
-              >
-                <div className="h-8 w-8 rounded-full bg-[#3B82F6] text-white flex items-center justify-center font-bold text-xs shadow-xs overflow-hidden shrink-0">
-                  {user?.profile_image ? (
-                    <img src={user.profile_image} alt={user.name} className="h-full w-full object-cover" />
-                  ) : (
-                    user?.name ? user.name.charAt(0) : 'A'
-                  )}
-                </div>
-                <span className="text-xs font-bold text-[#1E293B] hidden md:block">
-                  {user?.name || 'Advocate'}
-                </span>
-                <ChevronDown className="h-3.5 w-3.5 text-slate-500" />
-              </button>
-
-              {/* Profile Dropdown Popup */}
-              {showProfileMenu && (
-                <div className="absolute right-0 mt-2 w-64 bg-white rounded-xl shadow-xl border border-[#E2E8F0] py-2 z-[100] animate-in fade-in zoom-in-95 duration-100">
-                  <div className="px-4 py-2 border-b border-[#E2E8F0]">
-                    <p className="text-xs font-bold text-[#1E293B] truncate">{user?.name}</p>
-                    <p className="text-[11px] text-[#64748B] truncate">{user?.email}</p>
-                    <span className="inline-block mt-1 px-2 py-0.5 rounded bg-blue-50 text-[#2563EB] text-[10px] font-bold">
-                      Empanelled Advocate Counsel
-                    </span>
-                  </div>
-
-                  {/* Switch to Admin Mode if Admin */}
-                  {onSwitchToAdmin && (
-                    <button
-                      onClick={() => {
-                        setShowProfileMenu(false);
-                        onSwitchToAdmin();
-                      }}
-                      className="w-full text-left px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-gray-50 flex items-center space-x-2 border-b border-gray-100"
-                    >
-                      <ArrowLeftRight className="h-3.5 w-3.5 text-indigo-600" />
-                      <span>Switch to Master Admin</span>
-                    </button>
-                  )}
-
-                  <button
-                    onClick={() => {
-                      setShowProfileMenu(false);
-                      logout();
-                    }}
-                    className="w-full text-left px-4 py-2 text-xs font-semibold text-rose-600 hover:bg-rose-50 flex items-center space-x-2"
-                  >
-                    <LogOut className="h-3.5 w-3.5" />
-                    <span>Sign Out</span>
-                  </button>
-                </div>
-              )}
-            </div>
-          </div>
-        </header>
-
-        {/* Main Content Area */}
-        <main className="flex-1 overflow-y-auto p-4 sm:p-6">
-          {activeTab === 'dashboard' && (
-            <AdvocateDashboardView
-              onNavigateToCases={handleNavigateToCases}
-              onOpenCase={(c) => {
-                setCaseFilter('active');
-                setActiveTab('cases');
-              }}
-            />
-          )}
-
-          {activeTab === 'cases' && (
-            <AdvocateCasesView initialCaseStatusFilter={caseFilter} />
-          )}
-
-          {activeTab === 'legal_notices' && (
-            <AdvocateLegalNoticesView />
-          )}
-
-          {activeTab === 'demand_notices' && (
-            <AdvocateDemandNoticesView onDraftReplyNotice={() => setActiveTab('legal_notices')} />
-          )}
-
-          {activeTab === 'tasks' && (
-            <AdvocateTasksView />
-          )}
-        </main>
+        )}
       </div>
+
+      {showAdd && (
+        <div className="fixed inset-0 bg-black/40 z-50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl w-full max-w-lg p-6 shadow-xl">
+            <div className="flex items-center justify-between mb-4">
+              <h3 className="text-sm font-bold">Log Complaint / Notice</h3>
+              <button onClick={() => setShowAdd(false)} className="p-1 rounded-lg hover:bg-[#F1F5F9] cursor-pointer"><X className="h-4 w-4" /></button>
+            </div>
+            <form onSubmit={handleAdd} className="space-y-3">
+              <select required value={form.client_id} onChange={(e) => setForm({ ...form, client_id: e.target.value })} className="w-full px-3 py-2 text-xs crm-input">
+                <option value="">Select Client *</option>
+                {clients.map((c) => <option key={c.id} value={c.id}>{c.client_number} — {c.name}</option>)}
+              </select>
+              <div className="grid grid-cols-2 gap-3">
+                <select value={form.type} onChange={(e) => setForm({ ...form, type: e.target.value })} className="px-3 py-2 text-xs crm-input">
+                  <option value="harassment_call">Harassment Call</option>
+                  <option value="legal_notice">Legal Notice</option>
+                  <option value="demand_notice">Demand Notice</option>
+                  <option value="other">Other</option>
+                </select>
+                <input placeholder="Lender Name" value={form.lender_name} onChange={(e) => setForm({ ...form, lender_name: e.target.value })} className="px-3 py-2 text-xs crm-input" />
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <input type="date" title="Received Date" value={form.received_date} onChange={(e) => setForm({ ...form, received_date: e.target.value })} className="px-3 py-2 text-xs crm-input" />
+                <input type="date" title="Reply Deadline" value={form.deadline} onChange={(e) => setForm({ ...form, deadline: e.target.value })} className="px-3 py-2 text-xs crm-input" />
+              </div>
+              {advocates.length > 0 && (
+                <select value={form.assigned_advocate_id} onChange={(e) => setForm({ ...form, assigned_advocate_id: e.target.value })} className="w-full px-3 py-2 text-xs crm-input">
+                  <option value="">Assign Advocate (auto from client if blank)</option>
+                  {advocates.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
+                </select>
+              )}
+              <input placeholder="Screenshot / Document URL (optional)" value={form.file_url} onChange={(e) => setForm({ ...form, file_url: e.target.value })} className="w-full px-3 py-2 text-xs crm-input" />
+              <textarea rows={2} placeholder="Description..." value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} className="w-full px-3 py-2 text-xs crm-input" />
+              <div className="flex justify-end gap-2 pt-2">
+                <button type="button" onClick={() => setShowAdd(false)} className="px-3 py-2 text-xs rounded-xl border border-[#E2E8F0] cursor-pointer">Cancel</button>
+                <button type="submit" className="px-4 py-2 text-xs rounded-xl bg-[#2563EB] text-white font-semibold cursor-pointer">Submit</button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   );
 };
